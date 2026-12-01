@@ -42,6 +42,10 @@ jobs:
         run: npm run export
         env:
           LAYERLING_BASE_PATH: /3dp/editor
+          # tukumanalab/layerling#39 と同じ設定。ワークショップのエディタは layerling のリリースではなく
+          # workshop-mode から配信するので、更新通知と本家コミュニティ（Discussions・Facebook）へのリンクを出さない。
+          NEXT_PUBLIC_COMMUNITY_LINKS: "off"
+          NEXT_PUBLIC_UPDATE_CHECK: "off"
 
       - name: Package export
         id: package
