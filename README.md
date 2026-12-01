@@ -130,7 +130,7 @@ main へ push
       → pm2 restart → health check（失敗したらファイルを前の版に戻す）
 
 Actions「Deploy Editor」→ Run workflow（ref 既定 workshop-mode）
-  → tukumanalab/layerling を checkout → LAYERLING_BASE_PATH=/3dp/editor npm run export → artifact「3dp-workshop-editor-<sha>」
+  → tukumanalab/layerling を checkout → LAYERLING_BASE_PATH=/3dp/editor npm run export（コミュニティリンク・更新通知は off）→ artifact「3dp-workshop-editor-<sha>」
   → 同じ Webhook（component: editor）→ /var/www/3dp-workshop-editor を入れ替え
 ```
 

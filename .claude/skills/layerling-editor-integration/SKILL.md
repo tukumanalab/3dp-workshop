@@ -14,7 +14,7 @@ description: Layerling エディタ（tukumana-layerling の workshop-mode ブ�
 ## static export のビルド
 ```bash
 cd /Users/ky/Documents/workspace/layerling/tukumana-layerling-workshop-mode
-LAYERLING_BASE_PATH=/3dp/editor npm run export   # → apps/web/.next-export/
+LAYERLING_BASE_PATH=/3dp/editor NEXT_PUBLIC_COMMUNITY_LINKS=off NEXT_PUBLIC_UPDATE_CHECK=off npm run export   # → apps/web/.next-export/（本番と同じ設定。deploy-editor.yml と合わせる）
 npm run guide   # 必ず実行: base path 付きで生成されたガイドを元に戻す（戻さないと guideSearch のテストが落ちる）
 ```
 - ビルド後は `serve-editor-dev.mjs`（:3020）を再起動しなくても新しいファイルが配信される。ただし、ブラウザは強制再読み込みする（service worker は workshop モードでは登録されない）。
