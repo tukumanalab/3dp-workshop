@@ -56,6 +56,10 @@ export const config = {
   get editorBaseUrl() {
     return process.env.EDITOR_BASE_URL || "/3dp/editor/";
   },
+  /** SolidCraft の web 版（公式リリースをそのまま配信）の URL。同一オリジンであること（iframe の window.solidcraft を使う）。 */
+  get solidcraftBaseUrl() {
+    return process.env.SOLIDCRAFT_BASE_URL || "/3dp/solidcraft/";
+  },
   /** GitHub Actions からのデプロイ Webhook (/api/deploy) の Bearer トークン。空なら Webhook は無効。 */
   get deploySecret() {
     return process.env.DEPLOY_SECRET || "";

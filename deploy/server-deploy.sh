@@ -3,24 +3,27 @@
 # GitHub Actions でビルドした成果物 (artifact) を取得して入れ替える。サーバ上では next build をしない (2GB RAM)。
 #
 # 使い方:
-#   deploy/server-deploy.sh <app|editor> <commit-sha(40桁)> [run-id]
+#   deploy/server-deploy.sh <app|editor|solidcraft> <commit-sha(40桁)> [run-id]
 #
 #   app:    3dp-workshop 本体。APP_DIR を入れ替え → prisma migrate deploy → PM2 再起動 → health check。
 #           health check に失敗したらファイルを前の版に戻して再起動する (DB のマイグレーションは戻らない)。
 #   editor: エディタ (tukumanalab/layerling workshop-mode の static export)。EDITOR_DIR を入れ替える。
 #           sha はエディタ側 (layerling) のコミット。
+#   solidcraft: SolidCraft の web 版 (tangency-labs/solidcraft の公式リリースを改変せずに配信)。SOLIDCRAFT_DIR を入れ替える。
+#           sha はリリースのタグが指すコミット。
 #
 # /api/deploy (GitHub Actions からの Webhook) から自動で呼ばれる。
 # 手動デプロイ・ロールバックはアプリの実行ユーザーで実行する:
 #   sudo -u webapps -H /opt/3dp-workshop/deploy/server-deploy.sh app <commit-sha>
 #
-# 環境変数で上書きできる: APP_DIR, EDITOR_DIR, REPO, PM2_NAME, HEALTH_URL, GITHUB_API_URL
+# 環境変数で上書きできる: APP_DIR, EDITOR_DIR, SOLIDCRAFT_DIR, REPO, PM2_NAME, HEALTH_URL, GITHUB_API_URL
 # 検証用: ARTIFACT_DIR (GitHub から取得せず、このディレクトリの tar.gz / .sha256 を使う), PM2_BIN
 
 set -euo pipefail
 
 APP_DIR="${APP_DIR:-/opt/3dp-workshop}"
 EDITOR_DIR="${EDITOR_DIR:-/var/www/3dp-workshop-editor}"
+SOLIDCRAFT_DIR="${SOLIDCRAFT_DIR:-/var/www/3dp-workshop-solidcraft}"
 REPO="${REPO:-tukumanalab/3dp-workshop}"
 PM2_NAME="${PM2_NAME:-3dp-workshop}"
 PM2_BIN="${PM2_BIN:-pm2}"
@@ -183,33 +186,42 @@ deploy_app() {
   health_check "$sha" || rollback_app "ヘルスチェックに失敗しました"
 }
 
-deploy_editor() {
-  local sha="$1" run_id="$2" tmp_dir="$3"
+# 静的ファイルの成果物 (エディタなど) を取得して、配信ディレクトリを入れ替える
+deploy_static() {
+  local artifact="$1" dir="$2" state_name="$3" sha="$4" run_id="$5" tmp_dir="$6"
 
-  log_info "1. ビルド成果物を取得しています..."
-  fetch_artifact 3dp-workshop-editor "$tmp_dir/extract" "$sha" "$run_id" "$tmp_dir"
+  log_info "1. ビルド成果物を取得しています ($artifact)..."
+  fetch_artifact "$artifact" "$tmp_dir/extract" "$sha" "$run_id" "$tmp_dir"
   if [ ! -f "$tmp_dir/extract/index.html" ]; then
     log_error "成果物に index.html がありません"
     exit 1
   fi
 
-  log_info "2. 現在の版を退避しています ($STATE_DIR/editor-prev)..."
-  mkdir -p "$EDITOR_DIR"
-  rsync -a --no-owner --no-group --delete "$EDITOR_DIR/" "$STATE_DIR/editor-prev/"
+  log_info "2. 現在の版を退避しています ($STATE_DIR/$state_name-prev)..."
+  mkdir -p "$dir"
+  rsync -a --no-owner --no-group --delete "$dir/" "$STATE_DIR/$state_name-prev/"
 
-  log_info "3. ファイルを入れ替えています ($EDITOR_DIR)..."
-  if ! rsync -a --no-owner --no-group --delete "$tmp_dir/extract/" "$EDITOR_DIR/"; then
+  log_info "3. ファイルを入れ替えています ($dir)..."
+  if ! rsync -a --no-owner --no-group --delete "$tmp_dir/extract/" "$dir/"; then
     log_error "入れ替えに失敗しました。前の版に戻します"
-    rsync -a --no-owner --no-group --delete "$STATE_DIR/editor-prev/" "$EDITOR_DIR/"
+    rsync -a --no-owner --no-group --delete "$STATE_DIR/$state_name-prev/" "$dir/"
     exit 1
   fi
+}
+
+deploy_editor() {
+  deploy_static 3dp-workshop-editor "$EDITOR_DIR" editor "$@"
+}
+
+deploy_solidcraft() {
+  deploy_static 3dp-workshop-solidcraft "$SOLIDCRAFT_DIR" solidcraft "$@"
 }
 
 main() {
   local component="${1:-}" sha="${2:-}" run_id="${3:-}"
 
-  if [[ ! "$component" =~ ^(app|editor)$ ]] || [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
-    echo "使い方: $0 <app|editor> <commit-sha(40桁)> [run-id]" >&2
+  if [[ ! "$component" =~ ^(app|editor|solidcraft)$ ]] || [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+    echo "使い方: $0 <app|editor|solidcraft> <commit-sha(40桁)> [run-id]" >&2
     exit 1
   fi
 

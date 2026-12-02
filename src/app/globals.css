@@ -17,6 +17,11 @@
   --c-accent-soft: #f9e6d6;
   --c-ok: #2c7048;
   --c-danger: #b0261c;
+  /* エディタの種類を見分ける色（バッジ）。ブランドカラーではなく、このサイトでの区別用 */
+  --c-ed-layerling: #1f6f6b;
+  --c-ed-layerling-soft: #dcefec;
+  --c-ed-solidcraft: #2f55a4;
+  --c-ed-solidcraft-soft: #e0e8f8;
   color-scheme: light;
 }
 
@@ -34,6 +39,10 @@
   --c-accent-soft: #3b2515;
   --c-ok: #6fcf97;
   --c-danger: #f59a90;
+  --c-ed-layerling: #7fd6cf;
+  --c-ed-layerling-soft: #183533;
+  --c-ed-solidcraft: #9db8f2;
+  --c-ed-solidcraft-soft: #1c2740;
   color-scheme: dark;
 }
 
@@ -51,6 +60,10 @@
   --color-accent-soft: var(--c-accent-soft);
   --color-ok: var(--c-ok);
   --color-danger: var(--c-danger);
+  --color-ed-layerling: var(--c-ed-layerling);
+  --color-ed-layerling-soft: var(--c-ed-layerling-soft);
+  --color-ed-solidcraft: var(--c-ed-solidcraft);
+  --color-ed-solidcraft-soft: var(--c-ed-solidcraft-soft);
   --font-sans: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", system-ui, sans-serif;
   --radius-card: 1rem;
 }

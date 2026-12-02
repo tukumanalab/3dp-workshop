@@ -72,6 +72,17 @@ describe("POST /api/deploy", () => {
     );
     await expect(fs.stat(path.join(cwd, "logs", "deploy.log"))).resolves.toBeTruthy();
   });
+
+  it("SolidCraft の web 版 (component: solidcraft) も受け付ける", async () => {
+    vi.stubEnv("DEPLOY_SECRET", SECRET);
+    const res = await post({ component: "solidcraft", sha: SHA, runId: "7" }, `Bearer ${SECRET}`);
+    expect(res.status).toBe(202);
+    expect(spawnMock).toHaveBeenCalledWith(
+      "setsid",
+      ["-f", "bash", path.join(cwd, "deploy", "server-deploy.sh"), "solidcraft", SHA, "7"],
+      expect.objectContaining({ cwd, detached: true }),
+    );
+  });
 });
 
 describe("GET /api/health", () => {

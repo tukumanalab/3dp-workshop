@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Download, GitFork, Pencil, Eye, Printer } from "lucide-react";
 import { CopyUrlButton } from "@/components/CopyUrlButton";
+import { EditorBadge } from "@/components/EditorBadge";
 import { Footer, Topbar } from "@/components/Topbar";
 import { ProjectActions } from "@/components/ProjectActions";
 import { ProjectCardView } from "@/components/ProjectCard";
@@ -16,6 +17,7 @@ import {
 } from "@/lib/access";
 import { loadProjectContext } from "@/lib/context";
 import { prisma } from "@/lib/db";
+import { EDITOR_FILES, editorKindOf } from "@/lib/editors";
 import { galleryBackHref, galleryBackParam, listProjectsForViewer, projectHref, projectPageUrl, thumbnailUrl } from "@/lib/gallery";
 import { loadProjectPage } from "@/lib/pages";
 import { qrSvg } from "@/lib/qr";
@@ -74,7 +76,10 @@ export default async function ProjectPage({
                 <span aria-hidden="true">/</span>
                 <Link href={`/${slug}?session=${project.sessionId}`}>{ctx.session.name}</Link>
               </nav>
-              <h1 className={ui.h1}>{project.title}</h1>
+              <h1 className={`${ui.h1} flex flex-wrap items-center gap-x-3 gap-y-1`}>
+                <span className="min-w-0 break-words">{project.title}</span>
+                <EditorBadge kind={editorKindOf(project.editor)} />
+              </h1>
               <span className={ui.subtitle}>
                 {S.workshop.by}: {author} · {project.isShared ? S.workshop.shared : S.workshop.private}
                 {project.isTeachingMaterial ? ` · ${S.workshop.teaching}` : ""}
@@ -124,9 +129,9 @@ export default async function ProjectPage({
                     <span>{S.project.remix}</span>
                   </Link>
                 ) : null}
-                <a className={ui.secondary} href={`/3dp/api/projects/${project.uid}/download.lyl`}>
+                <a className={ui.secondary} href={`/3dp/api/projects/${project.uid}/download.${EDITOR_FILES[editorKindOf(project.editor)].ext}`}>
                   <Download size={16} />
-                  <span>{S.project.download}</span>
+                  <span>{editorKindOf(project.editor) === "solidcraft" ? S.project.downloadSolidcraft : S.project.download}</span>
                 </a>
                 <Link className={ui.secondary} href={projectHref(slug, project.uid, null, "/print")} target="_blank">
                   <Printer size={16} />

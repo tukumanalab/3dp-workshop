@@ -7,6 +7,7 @@ AI エージェント（Claude Code / Codex など）向けの作業ガイド。
 - Layerling（3D CAD, `.lyl` 形式）のデザインをワークショップ単位で保存・共有する Web サービス。xcratch-workshop の Layerling 版。
 - Next.js 15 App Router / React 19 / TypeScript / Tailwind CSS v4 / Prisma + SQLite。basePath は `/3dp`。
 - エディタは別リポジトリ（tukumana-layerling の `workshop-mode` ブランチ）の static export。同一オリジンの `/3dp/editor/` で iframe 表示し、保存 API と postMessage で連携する（契約は README「エディタ連携」）。
+- 作品ごとにエディタを選べる（`Project.editor`: `layerling` / `solidcraft`）。SolidCraft（tangency-labs/solidcraft、MIT OR Apache-2.0）は公式リリースの web 版を**改変せずに** `/3dp/solidcraft/` で配信し、`?embed=editor` の iframe を親ページ（`SolidCraftFrame`）が `window.solidcraft` の `document.export` / `document.import` / `document.saved` で操作して、保存 API に送る（README「SolidCraft（親ページが保存する）」）。SolidCraft の改変版を配る・ロゴやアイコンを使うには先方の許可が要る（LICENSE-BRAND）ので、しない。
 - 本番は tukumana.si.aoyama.ac.jp（2GB RAM）。PM2 + Nginx、サブパス配信。
 - **main への push がそのまま本番デプロイになる**（GitHub Actions でビルド → `/3dp/api/deploy` → `deploy/server-deploy.sh`）。エディタは Actions の「Deploy Editor」で配信する。手順は README「デプロイ」。
 

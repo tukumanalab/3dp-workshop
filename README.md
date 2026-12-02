@@ -1,12 +1,13 @@
 # 3DP Workshop
 
-Layerling（3D CAD）のデザイン（`.lyl`）を、ワークショップ単位でサーバに保存・共有・リミックスするための Web サービスです。
+Layerling（3D CAD）のデザイン（`.lyl`）と SolidCraft（パラメトリック 3D CAD）の設計を、ワークショップ単位でサーバに保存・共有・リミックスするための Web サービスです。
 xcratch-workshop の Layerling 版で、Next.js 15 (App Router) + Prisma (SQLite) で構成されています。
 
 - 開催者: Google OAuth でログインし、ワークショップ・セッション・参加コードを管理
 - 参加者: 参加コード + 表示名で参加（ログイン ID はサーバが発行、PIN は任意）。参加コードなしにして、参加 URL だけで参加させることもできる
-- 作品: エディタ（iframe 埋め込み）から保存 API 経由でサーバに保存。ギャラリーで共有・ダウンロード・リミックス
+- 作品: エディタ（iframe 埋め込み）から保存 API 経由でサーバに保存。ギャラリーで共有・ダウンロード・リミックス。「新しく作る」で作品ごとにエディタ（Layerling / SolidCraft）を選ぶ
 - ライセンス: MIT（`LICENSE` 参照）。Layerling のコード・CSS・ロゴは含みません。エディタとは HTTP API / postMessage / iframe のみで連携する別プログラムです。
+  SolidCraft（[tangency-labs/solidcraft](https://github.com/tangency-labs/solidcraft)、MIT OR Apache-2.0）は公式リリースの web 版を改変せずに配信するだけで、コードはこのリポジトリに含みません。名前は文字の「SolidCraft」だけを使い、ロゴ・アイコンは使いません。
 
 ## 構成
 
@@ -15,6 +16,8 @@ xcratch-workshop の Layerling 版で、Next.js 15 (App Router) + Prisma (SQLite
 | `src/app/` | 画面 (`/`, `/login`, `/dashboard`, `/account`, `/[slug]`, `/[slug]/join`, `/[slug]/mypage`, `/[slug]/admin`, `/[slug]/projects/...`) と API (`/api/...`) |
 | `src/lib/access.ts` | 閲覧・編集権限の判定（単一情報源。見えない作品は 404） |
 | `src/lib/lyl.ts` | `.lyl` 検証（fflate。project.json のみ展開、zip bomb ガード） |
+| `src/lib/editors.ts` / `src/lib/solidcraft.ts` | エディタの種類（`Project.editor`: `layerling` / `solidcraft`）と SolidCraft の設計 JSON の検証 |
+| `src/components/EditorShell.tsx` | エディタ画面の共通部分（戻る・保存の依頼・ブラウザの戻る）。`EditorFrame`（Layerling）と `SolidCraftFrame` が使う |
 | `src/lib/strings.ts` | 日本語 UI 文言 |
 | `src/app/globals.css` / `src/lib/ui.ts` | Tailwind CSS v4 のデザイントークンと共通ユーティリティ（独自デザイン） |
 | `prisma/` | スキーマ・マイグレーション・シード |
@@ -55,6 +58,8 @@ npm run dev                   # http://localhost:3010/3dp
 | `KEEP_VERSIONS` | 20 | 作品ごとに保持する版数 |
 | `EDITOR_BASE_URL` | `/3dp/editor/` | iframe が読むエディタの URL |
 | `EDITOR_DEV_URL` | 空 | 開発時のみ。エディタ dev サーバの URL（下記） |
+| `SOLIDCRAFT_BASE_URL` | `/3dp/solidcraft/` | iframe が読む SolidCraft の URL（同一オリジン必須） |
+| `SOLIDCRAFT_DEV_URL` | 空 | 開発時のみ。SolidCraft を配信する dev サーバの URL（下記） |
 
 ### エディタを同一オリジンで開発する
 
@@ -82,7 +87,24 @@ EDITOR_DEV_URL=http://localhost:3020 npm run dev
 `EDITOR_DEV_URL` 未設定の開発環境では、エディタページにヒントが表示されます。
 連携確認時のスクリーンショットは `docs/screenshots/` にあります。
 
+### SolidCraft を開発環境で使う
+
+公式リリースの web 版を取得し（`gh` が必要。SHA-256 を検証して `.solidcraft-web/` に展開。git には入れない）、
+プレフィックス付きで配信します。dev サーバが `/3dp/solidcraft/*` をそこへリライトします。
+
+```bash
+scripts/fetch-solidcraft.sh 0.53.0      # 省略時は latest
+SERVE_PREFIX=/3dp/solidcraft node scripts/serve-editor-dev.mjs .solidcraft-web 3021
+SOLIDCRAFT_DEV_URL=http://localhost:3021 npm run dev
+```
+
+Claude Desktop では `.claude/launch.json` の `solidcraft` → `workshop` の順に起動します。
+SolidCraft は開いた場所をスコープに Service Worker を登録するため、配信サーバは `SERVE_PREFIX` の下だけを返します。
+
 ## エディタ連携（iframe + 保存 API）
+
+作品ごとのエディタは `Project.editor`（`layerling` / `solidcraft`。既定は `layerling`）。リミックスは元の作品と同じエディタになる。
+以下の Layerling との契約は変わらない。SolidCraft との連携は後述。
 
 iframe の URL:
 `{EDITOR_BASE_URL}?workshop=1&api=<origin>/3dp&slug=&project_id=&title=&session_id=&mode=remix&readonly=1`（該当するものだけ）
@@ -105,6 +127,20 @@ postMessage（同一オリジン検証付き）:
 - 親 → editor `{type:'3dp-workshop:save-request', requestId}` / editor → 親 `save-ack`（5 秒）、`save-result {ok, saved}`（30 秒）
 - 親はタブ非表示時と「戻る」ボタン、ブラウザの戻るで保存を依頼。ブラウザの戻るは、エディタを開いたときに積む同じ URL の履歴エントリで受け止め、保存してからもう一度戻る（保存に失敗したらエントリを積み直してエディタにとどまる）
 - タイトルの同期: エディタで名前を変えると保存対象になり、PUT で届いた名前が最新版の名前と違えばタイトルを追従させる。サイトで変えたタイトルは iframe URL の `title` でエディタに渡る
+
+### SolidCraft（親ページが保存する）
+
+SolidCraft はエディタ側を改造せずに連携する。`{SOLIDCRAFT_BASE_URL}?embed=editor`（アプリバー・スタートページ・ブラウザ内保存のない編集用の埋め込み）を
+同一オリジンの iframe で開き、親（`src/components/SolidCraftFrame.tsx`）が `iframe.contentWindow.solidcraft`
+（SolidCraft の [browser command API](https://github.com/tangency-labs/solidcraft/blob/main/docs/browser-api.md)）で設計を出し入れして、保存 API に送る。postMessage は使わない。
+
+- 開く: `GET /api/store/projects/[id]`（`application/json`）→ `document.import {text, name: サイトのタイトル}`。新規は空の設計に名前を付ける
+- 保存: `document.export` → `{name, revision, dirty, text}`。`dirty` のときだけ、新規・リミックスは `POST ...?editor=solidcraft&sessionId=`（または `originalId=`）、既存は `PUT`。multipart の `project` は `text`（設計 JSON）、`thumbnail` はキャンバスから切り出した PNG。成功したら `document.saved {revision}`
+- 保存の契機: Layerling と同じ（「戻る」、ブラウザの戻る、タブ非表示）に加えて、60 秒ごとの自動保存
+- 検証（`src/lib/solidcraft.ts`）: UTF-8 の JSON オブジェクトで `format` が `solidcraft/<数字>`、16 MiB 以下（`document.import` の上限）。作品名は `name`。形状の中身は見ない
+- 閲覧専用: SolidCraft の画面では編集できてしまうので、保存しないだけ（ヘッダーに「閲覧専用」と表示）
+- ダウンロード: `/api/projects/[id]/download.json`（Layerling の作品は `download.lyl`。合わないほうは 404）
+- 保存ファイル: `storage/projects/<uid>/<ts>.json`（Layerling は `.lyl`）
 
 ## テスト
 
@@ -132,12 +168,16 @@ main へ push
 Actions「Deploy Editor」→ Run workflow（ref 既定 workshop-mode）
   → tukumanalab/layerling を checkout → LAYERLING_BASE_PATH=/3dp/editor npm run export（コミュニティリンク・更新通知は off）→ artifact「3dp-workshop-editor-<sha>」
   → 同じ Webhook（component: editor）→ /var/www/3dp-workshop-editor を入れ替え
+
+Actions「Deploy SolidCraft」→ Run workflow（version 既定 latest。例: 0.53.0）
+  → tangency-labs/solidcraft のリリースから solidcraft-web-<版>.zip を取得 → SHA256SUMS.txt で検証 → gzip_static 用の .gz を添える
+  → artifact「3dp-workshop-solidcraft-<タグのコミット sha>」→ 同じ Webhook（component: solidcraft）→ /var/www/3dp-workshop-solidcraft を入れ替え
 ```
 
 - サーバは 2GB RAM のため、**サーバではビルドしない**。ビルドは GitHub Actions 上で行う。
 - アプリは専用ユーザー `webapps` の PM2 で動かす（m-pass と同じ）。サーバ上の操作は `sudo -u webapps -H ...` で行う。
 - ロールバックで戻るのはファイルだけ。**DB のマイグレーションは戻らない**ため、マイグレーションは前の版のコードでも動く形（列の追加など）にする。
-- サーバ上の構成: `/opt/3dp-workshop`（アプリ。`.env`・`logs/`・`.deploy-state/` は入れ替え対象外）、`/var/lib/3dp-workshop`（DB と `storage/`）、`/var/www/3dp-workshop-editor`（エディタ）。PM2 は `deploy/ecosystem.config.cjs`（PORT 8010）。
+- サーバ上の構成: `/opt/3dp-workshop`（アプリ。`.env`・`logs/`・`.deploy-state/` は入れ替え対象外）、`/var/lib/3dp-workshop`（DB と `storage/`）、`/var/www/3dp-workshop-editor`（エディタ）、`/var/www/3dp-workshop-solidcraft`（SolidCraft）。PM2 は `deploy/ecosystem.config.cjs`（PORT 8010）。
 
 ### 通常のデプロイ
 
@@ -145,22 +185,23 @@ Actions「Deploy Editor」→ Run workflow（ref 既定 workshop-mode）
 2. GitHub の **Actions** で「Build and Deploy」が成功したことを確認する（新しい版が応答するまで待つので、緑ならデプロイ済み）。
 3. 必要ならサーバでログを見る: `tail -f /opt/3dp-workshop/logs/deploy.log`、`sudo -u webapps -H pm2 logs 3dp-workshop --lines 50`
 
-エディタを更新したら、Actions の「Deploy Editor」を **Run workflow** で実行する。ビルドだけ行いたいときは「Build and Deploy」を Run workflow で実行し、`deploy` のチェックを外す。
+エディタを更新したら、Actions の「Deploy Editor」を **Run workflow** で実行する。SolidCraft の版を上げるときは「Deploy SolidCraft」を Run workflow で実行する（wasm が約 190 MB あるため、利用者は初回に gzip 後で約 65 MB をダウンロードする。2 回目以降は SolidCraft の Service Worker のキャッシュから読む）。ビルドだけ行いたいときは「Build and Deploy」を Run workflow で実行し、`deploy` のチェックを外す。
 
 ### 手動デプロイ・ロールバック
 
-指定したコミットの artifact（保存期間 30 日）を配置する。ロールバックするときは戻したいコミットを指定する（エディタは layerling 側のコミット）。
+指定したコミットの artifact（保存期間 30 日）を配置する。ロールバックするときは戻したいコミットを指定する（エディタは layerling 側のコミット、SolidCraft はリリースのタグが指すコミット）。
 
 ```bash
 sudo -u webapps -H /opt/3dp-workshop/deploy/server-deploy.sh app <commit-sha(40桁)>
 sudo -u webapps -H /opt/3dp-workshop/deploy/server-deploy.sh editor <commit-sha(40桁)>
+sudo -u webapps -H /opt/3dp-workshop/deploy/server-deploy.sh solidcraft <commit-sha(40桁)>
 ```
 
 ### 初回セットアップ
 
-1. サーバ準備: `/opt/3dp-workshop`、`/var/lib/3dp-workshop`、`/var/www/3dp-workshop-editor` を作り、`/opt/3dp-workshop/.env` に本番の環境変数を置く
+1. サーバ準備: `/opt/3dp-workshop`、`/var/lib/3dp-workshop`、`/var/www/3dp-workshop-editor`、`/var/www/3dp-workshop-solidcraft`（`webapps` 所有）を作り、`/opt/3dp-workshop/.env` に本番の環境変数を置く
    （`DATABASE_URL=file:/var/lib/3dp-workshop/app.db`、`STORAGE_DIR=/var/lib/3dp-workshop/storage`、`APP_ORIGIN=https://tukumana.si.aoyama.ac.jp`、`PASSWORD_LOGIN_ENABLED=false` など）。
-2. Nginx: `deploy/nginx-3dp-workshop.conf` を既存の server ブロックに追加（`client_max_body_size 60m`、エディタは alias 配信）。
+2. Nginx: `deploy/nginx-3dp-workshop.conf` を既存の server ブロックに追加（`client_max_body_size 60m`、エディタと SolidCraft は alias 配信。SolidCraft は `gzip_static on` と `application/wasm`）。
    旧 URL `/3dp-workshop/...` は `/3dp/...` へ 301 リダイレクトする（配布済みの QR コード・共有リンク用）。
    サーバ上のディレクトリ名と PM2 名は URL と無関係なので `3dp-workshop` のまま。
 3. Google OAuth: リダイレクト URI に `https://tukumana.si.aoyama.ac.jp/3dp/api/auth/google/callback` を登録。

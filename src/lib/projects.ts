@@ -1,8 +1,10 @@
 import { prisma } from "./db";
 import { config } from "./env";
 import { newUid, sha256Hex } from "./crypto";
+import type { EditorKind } from "./editors";
 import { isPng, validateLyl, LylError } from "./lyl";
-import { readLyl, removeProjectDir, removeVersionFiles, writeLyl, writeThumb } from "./storage";
+import { ScDesignError, validateScDesign } from "./solidcraft";
+import { readContent, removeProjectDir, removeVersionFiles, writeContent, writeThumb } from "./storage";
 
 export class StoreError extends Error {
   constructor(message: string, readonly status: number) {
@@ -10,10 +12,20 @@ export class StoreError extends Error {
   }
 }
 
-export type ParsedUpload = { lyl: Uint8Array; thumbnail: Uint8Array | null; projectName: string };
+export type ParsedUpload = { kind: EditorKind; content: Uint8Array; thumbnail: Uint8Array | null; projectName: string };
+
+/** 作品ファイルを検証して作品名を返す。形式はエディタの種類で決まる。 */
+function projectNameOf(kind: EditorKind, bytes: Uint8Array): string {
+  try {
+    return kind === "solidcraft" ? validateScDesign(bytes).projectName : validateLyl(bytes).projectName;
+  } catch (e) {
+    if (e instanceof LylError || e instanceof ScDesignError) throw new StoreError(e.message, 400);
+    throw new StoreError(kind === "solidcraft" ? "不正な設計ファイルです" : "不正な .lyl ファイルです", 400);
+  }
+}
 
 /** multipart から project / thumbnail を取り出して検証する。 */
-export async function parseUpload(req: Request): Promise<ParsedUpload> {
+export async function parseUpload(req: Request, kind: EditorKind = "layerling"): Promise<ParsedUpload> {
   const max = config.maxProjectBytes;
   const declared = Number(req.headers.get("content-length") || 0);
   if (declared > max + config.maxThumbnailBytes + 1024 * 1024) throw new StoreError("ファイルが大きすぎます", 413);
@@ -26,14 +38,8 @@ export async function parseUpload(req: Request): Promise<ParsedUpload> {
   const project = form.get("project");
   if (!(project instanceof File)) throw new StoreError("project フィールドがありません", 400);
   if (project.size > max) throw new StoreError("ファイルが大きすぎます", 413);
-  const lyl = new Uint8Array(await project.arrayBuffer());
-  let projectName: string;
-  try {
-    projectName = validateLyl(lyl).projectName;
-  } catch (e) {
-    if (e instanceof LylError) throw new StoreError(e.message, 400);
-    throw new StoreError("不正な .lyl ファイルです", 400);
-  }
+  const content = new Uint8Array(await project.arrayBuffer());
+  const projectName = projectNameOf(kind, content);
   let thumbnail: Uint8Array | null = null;
   const t = form.get("thumbnail");
   if (t instanceof File && t.size > 0) {
@@ -41,7 +47,7 @@ export async function parseUpload(req: Request): Promise<ParsedUpload> {
     thumbnail = new Uint8Array(await t.arrayBuffer());
     if (!isPng(thumbnail)) throw new StoreError("サムネイルは PNG である必要があります", 400);
   }
-  return { lyl, thumbnail, projectName };
+  return { kind, content, thumbnail, projectName };
 }
 
 async function uniqueTimestamp(projectId: number): Promise<string> {
@@ -62,19 +68,19 @@ export async function addVersion(
   upload: ParsedUpload,
 ): Promise<{ versionTimestamp: string }> {
   const ts = await uniqueTimestamp(project.id);
-  const sha = sha256Hex(upload.lyl);
-  await writeLyl(project.uid, ts, upload.lyl);
+  const sha = sha256Hex(upload.content);
+  await writeContent(project.uid, ts, upload.kind, upload.content);
   if (upload.thumbnail) await writeThumb(project.uid, ts, upload.thumbnail);
   await prisma.$transaction([
     prisma.projectVersion.create({
-      data: { projectId: project.id, timestamp: ts, sizeBytes: upload.lyl.length, sha256: sha, hasThumbnail: !!upload.thumbnail },
+      data: { projectId: project.id, timestamp: ts, sizeBytes: upload.content.length, sha256: sha, hasThumbnail: !!upload.thumbnail },
     }),
     prisma.project.update({
       where: { id: project.id },
       data: {
         headVersionTs: ts,
         headSha256: sha,
-        sizeBytes: upload.lyl.length,
+        sizeBytes: upload.content.length,
         ...(upload.thumbnail ? { hasThumbnail: true } : {}),
       },
     }),
@@ -117,6 +123,7 @@ export async function createProject(args: {
       title: args.title.slice(0, 200) || "無題",
       isShared: args.isShared,
       isRemixOfUid: args.isRemixOfUid,
+      editor: args.upload.kind,
     },
   });
   try {
@@ -130,12 +137,12 @@ export async function createProject(args: {
 }
 
 /** head の版の projectName。読めなければ null。 */
-async function headProjectName(project: { uid: string; headVersionTs: string | null }): Promise<string | null> {
+async function headProjectName(project: { uid: string; headVersionTs: string | null }, kind: EditorKind): Promise<string | null> {
   if (!project.headVersionTs) return null;
-  const bytes = await readLyl(project.uid, project.headVersionTs);
+  const bytes = await readContent(project.uid, project.headVersionTs, kind);
   if (!bytes) return null;
   try {
-    return validateLyl(new Uint8Array(bytes)).projectName;
+    return projectNameOf(kind, new Uint8Array(bytes));
   } catch {
     return null;
   }
@@ -150,10 +157,10 @@ export async function saveProjectContent(
   project: { id: number; uid: string; headSha256: string | null; headVersionTs: string | null },
   upload: ParsedUpload,
 ): Promise<{ id: string; versionTimestamp: string }> {
-  if (project.headVersionTs && project.headSha256 === sha256Hex(upload.lyl)) {
+  if (project.headVersionTs && project.headSha256 === sha256Hex(upload.content)) {
     return { id: project.uid, versionTimestamp: project.headVersionTs };
   }
-  const previousName = await headProjectName(project);
+  const previousName = await headProjectName(project, upload.kind);
   const { versionTimestamp } = await addVersion(project, upload);
   if (previousName !== upload.projectName) {
     await prisma.project.update({ where: { id: project.id }, data: { title: upload.projectName.slice(0, 200) || "無題" } });

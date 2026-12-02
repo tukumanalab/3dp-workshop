@@ -28,7 +28,7 @@ export async function POST(req: Request) {
   const component = String(body?.component ?? "");
   const sha = String(body?.sha ?? "");
   const runId = String(body?.runId ?? "");
-  if (!/^(app|editor)$/.test(component) || !/^[0-9a-f]{40}$/.test(sha) || !/^\d+$/.test(runId)) {
+  if (!/^(app|editor|solidcraft)$/.test(component) || !/^[0-9a-f]{40}$/.test(sha) || !/^\d+$/.test(runId)) {
     return jsonError("component / sha / runId が不正です", 400);
   }
 

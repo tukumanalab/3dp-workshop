@@ -4,11 +4,13 @@ import { describe, expect, it } from "vitest";
 import { GET as getProject, PUT as putProject } from "@/app/api/store/projects/[id]/route";
 import { POST as postProject } from "@/app/api/store/workshops/[slug]/projects/route";
 import { GET as getThumb } from "@/app/api/projects/[id]/thumbnail/route";
+import { GET as downloadJson } from "@/app/api/projects/[id]/download.json/route";
+import { GET as downloadLyl } from "@/app/api/projects/[id]/download.lyl/route";
 import { isWorkshopStaff, participantIdFor } from "@/lib/access";
 import { prisma } from "@/lib/db";
 import { viewerFromRequest } from "@/lib/viewer";
 import { storageRoot } from "./storageRoot";
-import { PNG, makeLyl, multipart, participantCookie, userCookie } from "./helpers";
+import { PNG, makeLyl, makeScDesign, multipart, participantCookie, userCookie } from "./helpers";
 import { seedWorkshop } from "./helpers";
 import { strToU8, zipSync } from "fflate";
 
@@ -223,5 +225,78 @@ describe("store API", () => {
       }
     }
     expect((await post(t.workshop.slug, `sessionId=${t.pub.id}`, multipart({ project: lyl }), t.aliceCookie)).status).toBe(400);
+  });
+});
+
+describe("store API: SolidCraft designs", () => {
+  const sc = (name?: string, extra?: Record<string, unknown>) => multipart({ project: makeScDesign(name, extra), json: true });
+  const dl = (fn: typeof downloadJson, id: string, cookie?: string) =>
+    fn(new Request("http://localhost/x", { headers: cookie ? { cookie } : {} }), { params: Promise.resolve({ id }) });
+
+  it("POST ?editor=solidcraft stores the JSON; GET, PUT and download follow the project's editor", async () => {
+    const t = await setup();
+    const design = makeScDesign("ブラケット");
+    const res = await post(t.workshop.slug, `sessionId=${t.pub.id}&editor=solidcraft`, multipart({ project: design, thumbnail: PNG, json: true }), t.aliceCookie);
+    expect(res.status).toBe(200);
+    const { id, versionTimestamp } = await res.json();
+    const p = await prisma.project.findUniqueOrThrow({ where: { uid: id } });
+    expect(p.editor).toBe("solidcraft");
+    expect(p.title).toBe("ブラケット");
+    expect(p.hasThumbnail).toBe(true);
+    const files = await fs.readdir(`${storageRoot()}/projects/${id}`);
+    expect(files).toContain(`${versionTimestamp}.json`);
+
+    const got = await get(id, t.aliceCookie);
+    expect(got.status).toBe(200);
+    expect(got.headers.get("content-type")).toMatch(/^application\/json/);
+    expect(new Uint8Array(await got.arrayBuffer())).toEqual(design);
+
+    // PUT は作品のエディタ（SolidCraft）として検証する。.lyl は受け付けない
+    expect((await put(id, multipart({ project: makeLyl("x") }), t.aliceCookie)).status).toBe(400);
+    expect((await put(id, sc("改名", { features: [{ id: 1 }] }), t.aliceCookie)).status).toBe(200);
+    expect((await prisma.project.findUniqueOrThrow({ where: { uid: id } })).title).toBe("改名");
+    expect(await prisma.projectVersion.count({ where: { projectId: p.id } })).toBe(2);
+
+    const j = await dl(downloadJson, id, t.aliceCookie);
+    expect(j.status).toBe(200);
+    expect(j.headers.get("content-disposition")).toContain(".json");
+    expect((await dl(downloadLyl, id, t.aliceCookie)).status).toBe(404);
+  });
+
+  it("Layerling stays the default and its projects are not downloadable as .json", async () => {
+    const t = await setup();
+    const { id } = await (await post(t.workshop.slug, `sessionId=${t.pub.id}`, multipart({ project: makeLyl() }), t.aliceCookie)).json();
+    expect((await prisma.project.findUniqueOrThrow({ where: { uid: id } })).editor).toBe("layerling");
+    expect((await dl(downloadJson, id, t.aliceCookie)).status).toBe(404);
+    expect((await dl(downloadLyl, id, t.aliceCookie)).status).toBe(200);
+    // Layerling の作品に SolidCraft の設計は保存できない
+    expect((await put(id, sc("x"), t.aliceCookie)).status).toBe(400);
+  });
+
+  it("rejects an unknown editor, invalid designs and the wrong file type", async () => {
+    const t = await setup();
+    expect((await post(t.workshop.slug, `sessionId=${t.pub.id}&editor=fusion`, sc(), t.aliceCookie)).status).toBe(400);
+    const bad = (bytes: Uint8Array) => post(t.workshop.slug, `sessionId=${t.pub.id}&editor=solidcraft`, multipart({ project: bytes, json: true }), t.aliceCookie);
+    expect((await bad(new TextEncoder().encode("{not json"))).status).toBe(400);
+    expect((await bad(new TextEncoder().encode(JSON.stringify({ name: "no format" })))).status).toBe(400);
+    expect((await bad(makeLyl())).status).toBe(400);
+    // SolidCraft の document.import の上限 (16 MiB) を超える設計
+    expect((await bad(makeScDesign("big", { pad: "x".repeat(16 * 1024 * 1024) }))).status).toBe(400);
+  });
+
+  it("remix of a SolidCraft design is a SolidCraft design; a mismatching editor is refused", async () => {
+    const t = await setup();
+    const parent = await (await post(t.workshop.slug, `sessionId=${t.pub.id}&editor=solidcraft`, sc("parent"), t.aliceCookie)).json();
+    await prisma.project.update({ where: { uid: parent.id }, data: { isShared: true } });
+    const child = await post(t.workshop.slug, `originalId=${parent.id}&editor=solidcraft`, sc("child"), t.bobCookie);
+    expect(child.status).toBe(200);
+    const c = await prisma.project.findUniqueOrThrow({ where: { uid: (await child.json()).id } });
+    expect(c.editor).toBe("solidcraft");
+    expect(c.isRemixOfUid).toBe(parent.id);
+    // editor 指定なしでも親に従う
+    const implicit = await post(t.workshop.slug, `originalId=${parent.id}`, sc("child2"), t.bobCookie);
+    expect(implicit.status).toBe(200);
+    // 親と違うエディタを指定したら 400
+    expect((await post(t.workshop.slug, `originalId=${parent.id}&editor=layerling`, multipart({ project: makeLyl() }), t.bobCookie)).status).toBe(400);
   });
 });

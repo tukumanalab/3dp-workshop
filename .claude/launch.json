@@ -8,10 +8,17 @@
       "port": 3020
     },
     {
+      "name": "solidcraft",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["scripts/serve-editor-dev.mjs", ".solidcraft-web", "3021"],
+      "env": { "SERVE_PREFIX": "/3dp/solidcraft" },
+      "port": 3021
+    },
+    {
       "name": "workshop",
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev"],
-      "env": { "EDITOR_DEV_URL": "http://localhost:3020" },
+      "env": { "EDITOR_DEV_URL": "http://localhost:3020", "SOLIDCRAFT_DEV_URL": "http://localhost:3021" },
       "port": 3010,
       "url": "http://localhost:3010"
     }

@@ -27,6 +27,7 @@ const card = (id: string, authorKey: string, authorName: string, day: number): P
   thumbnailUrl: null,
   updatedAt: new Date(Date.UTC(2026, 0, day)),
   isRemixOfUid: null,
+  editor: "layerling",
   statuses: [],
 });
 
