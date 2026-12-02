@@ -138,6 +138,13 @@ export const S = {
     pinRequired: "PIN を入力してログインしてください",
     continue: "ギャラリーへ進む",
   },
+  mesh: {
+    label: { stl: "STL を書き出す", "3mf": "3MF を書き出す" },
+    short: { stl: "STL", "3mf": "3MF" },
+    busy: "書き出し中…",
+    hint: "3D プリンタ用のファイル（STL / 3MF）をダウンロードします。初めてのときは SolidCraft の読み込みに時間がかかります。",
+    failed: "書き出せませんでした。もう一度お試しください。",
+  },
   project: {
     description: "説明",
     share: "共有する",

@@ -141,6 +141,7 @@ SolidCraft はエディタ側を改造せずに連携する。`{SOLIDCRAFT_BASE_
 - 閲覧専用: SolidCraft の画面では編集できてしまうので、保存しないだけ（ヘッダーに「閲覧専用」と表示）
 - ダウンロード: `/api/projects/[id]/download.json`（Layerling の作品は `download.lyl`。合わないほうは 404）
 - 保存ファイル: `storage/projects/<uid>/<ts>.json`（Layerling は `.lyl`）
+- STL / 3MF の書き出し（`src/components/MeshExportButtons.tsx`）: 埋め込み編集モードの SolidCraft は、書き出したファイルを利用者に渡さない（メニューの「メッシュとして保存」は何も起きない）。そこで、作品ページとエディタのヘッダーのボタンから、通常モードの SolidCraft（`{SOLIDCRAFT_BASE_URL}`）を透明な iframe で開き、`document.import` → `file.export_stl` / `file.export_3mf`（`path: /downloads/<作品名>.<拡張子>`）を実行する。`/downloads/` に書いたファイルは SolidCraft 自身がダウンロードにする。作品ページは保存済みの版（`download.json`）、エディタは開いている設計（未保存の変更を含む）を書き出す
 
 ## テスト
 

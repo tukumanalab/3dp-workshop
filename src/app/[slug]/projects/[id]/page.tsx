@@ -15,8 +15,10 @@ import {
   canSetTeachingMaterial,
   canViewProject,
 } from "@/lib/access";
+import { MeshExportButtons } from "@/components/MeshExportButtons";
 import { loadProjectContext } from "@/lib/context";
 import { prisma } from "@/lib/db";
+import { config } from "@/lib/env";
 import { EDITOR_FILES, editorKindOf } from "@/lib/editors";
 import { galleryBackHref, galleryBackParam, listProjectsForViewer, projectHref, projectPageUrl, thumbnailUrl } from "@/lib/gallery";
 import { loadProjectPage } from "@/lib/pages";
@@ -133,6 +135,9 @@ export default async function ProjectPage({
                   <Download size={16} />
                   <span>{editorKindOf(project.editor) === "solidcraft" ? S.project.downloadSolidcraft : S.project.download}</span>
                 </a>
+                {editorKindOf(project.editor) === "solidcraft" ? (
+                  <MeshExportButtons editorBase={config.solidcraftBaseUrl} name={project.title} projectId={project.uid} />
+                ) : null}
                 <Link className={ui.secondary} href={projectHref(slug, project.uid, null, "/print")} target="_blank">
                   <Printer size={16} />
                   <span>{S.project.printCard}</span>
