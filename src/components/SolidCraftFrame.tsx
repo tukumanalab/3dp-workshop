@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { S } from "@/lib/strings";
 import { ui } from "@/lib/ui";
 import { EditorShell, type SaveOutcome, replaceEditorUrl } from "./EditorShell";
+import { MeshExportButtons } from "./MeshExportButtons";
 
 const BASE = "/3dp";
 /** wasm（約 190 MB、圧縮後でも数十 MB）の初回読み込みを待つ上限 */
@@ -195,6 +196,13 @@ export function SolidCraftFrame(props: {
     return p;
   }, [doSave]);
 
+  /** 書き出し用: エディタで開いている設計（未保存の変更を含む） */
+  const getDesign = useCallback(async () => {
+    const api = apiRef.current;
+    if (!api) throw new Error("SolidCraft is not ready");
+    return ((await api.request("document.export")) as ScExport).text;
+  }, []);
+
   // 自動保存（変更があるときだけ保存される）
   useEffect(() => {
     if (props.readonly || !loaded) return;
@@ -213,6 +221,7 @@ export function SolidCraftFrame(props: {
       error={error}
       back={props.back}
       requestSave={requestSave}
+      actions={loaded ? <MeshExportButtons editorBase={props.editorBase} name={title} getDesign={getDesign} compact /> : null}
     >
       <div className="relative min-h-0 flex-1">
         <iframe

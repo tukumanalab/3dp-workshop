@@ -12,7 +12,8 @@ const COLOR: Record<EditorKind, string> = {
 export const EDITOR_ICON: Record<EditorKind, typeof Box> = { layerling: Layers, solidcraft: Box };
 
 /** どのエディタの作品かを示すバッジ。size="sm" はカードのサムネイル上、"md" は見出しの横 */
-export function EditorBadge({ kind, size = "md", className = "" }: { kind: EditorKind; size?: "sm" | "md"; className?: string }) {
+/** narrow: スマホ幅ではアイコンだけにする（エディタのヘッダー用） */
+export function EditorBadge({ kind, size = "md", className = "", narrow = false }: { kind: EditorKind; size?: "sm" | "md"; className?: string; narrow?: boolean }) {
   const Icon = EDITOR_ICON[kind];
   const sizing = size === "sm" ? "gap-1 px-2 py-0.5 text-[11px]" : "gap-1.5 px-2.5 py-1 text-xs";
   return (
@@ -21,7 +22,7 @@ export function EditorBadge({ kind, size = "md", className = "" }: { kind: Edito
       title={S.editors.badgeTitle(S.editors[kind])}
     >
       <Icon size={size === "sm" ? 12 : 14} aria-hidden="true" />
-      <span>{S.editors[kind]}</span>
+      <span className={narrow ? "sr-only sm:not-sr-only" : undefined}>{S.editors[kind]}</span>
     </span>
   );
 }

@@ -71,3 +71,13 @@ describe("validateScDesign", () => {
     expect(() => validateScDesign(new Uint8Array([0x7b, 0xff, 0xfe, 0x7d]))).toThrow();
   });
 });
+
+describe("meshFileName", () => {
+  it("keeps the design name and adds the extension", async () => {
+    const { meshFileName } = await import("@/components/MeshExportButtons");
+    expect(meshFileName("ロボット アーム", "stl")).toBe("ロボット アーム.stl");
+    expect(meshFileName("a/b\\c:d*?\"<>|", "3mf")).toBe("a_b_c_d_.3mf");
+    expect(meshFileName("  ..  ", "stl")).toBe("design.stl");
+    expect(meshFileName("x".repeat(300), "3mf")).toBe(`${"x".repeat(100)}.3mf`);
+  });
+});

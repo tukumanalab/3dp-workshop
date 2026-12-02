@@ -40,6 +40,8 @@ export function EditorShell(props: {
   /** 作品ページへ戻るときに引き継ぐ、元の一覧の条件 */
   back?: string | null;
   requestSave: () => Promise<SaveOutcome>;
+  /** ヘッダーの右側に置く操作（書き出しボタンなど） */
+  actions?: ReactNode;
   /** iframe。マウント後（ブラウザ上）でだけ描画する */
   children: ReactNode;
 }) {
@@ -134,8 +136,9 @@ export function EditorShell(props: {
           <ArrowLeft size={16} />
           <span>{busy ? S.editor.saving : S.editor.back}</span>
         </button>
-        <EditorBadge kind={props.kind} />
+        <EditorBadge kind={props.kind} narrow />
         <span className="min-w-0 flex-1 truncate font-bold">{props.title}</span>
+        {props.actions}
         {props.note ? <span className={`${ui.muted} hidden sm:inline`}>{props.note}</span> : null}
         {shownError ? <span className={ui.error}>{shownError}</span> : null}
       </div>
