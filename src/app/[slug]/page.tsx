@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { Plus, Settings, UserRound, Users } from "lucide-react";
+import { Settings, UserRound, Users } from "lucide-react";
 import type { Metadata } from "next";
 import { Footer, Topbar } from "@/components/Topbar";
+import { NewProjectButtons } from "@/components/NewProjectButtons";
 import { GallerySearch } from "@/components/GallerySearch";
 import { LiveRefresh } from "@/components/LiveRefresh";
 import { MaterialList } from "@/components/MaterialList";
@@ -119,10 +120,7 @@ export default async function GalleryPage({
                 </Link>
               ) : null}
               {canCreate && active ? (
-                <Link className={ui.primary} href={`/${slug}/projects/new?sessionId=${active.id}`}>
-                  <Plus size={16} />
-                  <span>{S.workshop.newProject}</span>
-                </Link>
+                <NewProjectButtons slug={slug} sessionId={active.id} />
               ) : null}
             </div>
           </div>

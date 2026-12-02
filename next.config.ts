@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 
 const isDev = process.env.NODE_ENV !== "production";
 const editorDevUrl = process.env.EDITOR_DEV_URL?.replace(/\/+$/, "");
+const solidcraftDevUrl = process.env.SOLIDCRAFT_DEV_URL?.replace(/\/+$/, "");
 
 const nextConfig: NextConfig = {
   basePath: "/3dp",
@@ -15,15 +16,22 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["@prisma/client"],
   async rewrites() {
     // 開発時のみ: エディタ(別 dev サーバ)を同一オリジンで見せる。basePath を自動付与しない。
+    const rules = [];
     if (isDev && editorDevUrl) {
-      return [
-        {
-          source: "/editor/:path*",
-          destination: `${editorDevUrl}/:path*`,
-        },
-      ];
+      rules.push({
+        source: "/editor/:path*",
+        destination: `${editorDevUrl}/:path*`,
+      });
     }
-    return [];
+    // SolidCraft の web 版（scripts/serve-editor-dev.mjs を SERVE_PREFIX=/3dp/solidcraft で起動）。
+    // その dev サーバはプレフィックス付きのパスだけを配信するので、/3dp/solidcraft を付けて転送する。
+    if (isDev && solidcraftDevUrl) {
+      rules.push({
+        source: "/solidcraft/:path*",
+        destination: `${solidcraftDevUrl}/3dp/solidcraft/:path*`,
+      });
+    }
+    return rules;
   },
 };
 

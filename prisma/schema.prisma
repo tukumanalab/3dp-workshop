@@ -94,6 +94,7 @@ model Project {
   userId          Int?
   title           String
   description     String    @default("")
+  editor          String    @default("layerling") // layerling (.lyl) | solidcraft (SolidCraft の設計 JSON)
   isShared        Boolean   @default(false)
   isTeachingMaterial Boolean @default(false) // staff が「教材」に指定した作品
   isRemixOfUid    String?

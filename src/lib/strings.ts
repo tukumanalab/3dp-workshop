@@ -143,6 +143,7 @@ export const S = {
     share: "共有する",
     unshare: "共有をやめる",
     download: "ダウンロード (.lyl)",
+    downloadSolidcraft: "ダウンロード (.json)",
     remix: "リミックス",
     openEditor: "エディタで開く",
     view: "エディタで見る",
@@ -172,6 +173,18 @@ export const S = {
     newTitle: "新しいデザイン",
     devHint: "開発環境のエディタが設定されていません。EDITOR_DEV_URL を設定して dev サーバを再起動してください。",
     loading: "エディタを読み込み中…",
+    solidcraftLoading: "SolidCraft を読み込み中…（初めて開くときは数分かかることがあります）",
+    solidcraftTimeout: "SolidCraft を読み込めませんでした。ページを再読み込みしてください。",
+    loadFailed: "作品を読み込めませんでした。ページを再読み込みしてください。",
+    readonlyNote: "閲覧専用（変更は保存されません）",
+    solidcraftDevHint: "開発環境の SolidCraft が設定されていません。scripts/fetch-solidcraft.sh で取得し、SOLIDCRAFT_DEV_URL を設定して dev サーバを再起動してください。",
+  },
+  /** エディタの種類の表示名（文字のみ。ロゴは使わない） */
+  editors: {
+    layerling: "Layerling",
+    solidcraft: "SolidCraft",
+    createWith: (name: string) => `${name} で作る`,
+    badgeTitle: (name: string) => `${name} で作った作品`,
   },
   admin: {
     title: "ワークショップ管理",

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { EditorBadge } from "./EditorBadge";
 import { projectHref, type ProjectCard as Card } from "@/lib/gallery";
 import { S } from "@/lib/strings";
 import { ui } from "@/lib/ui";
@@ -38,6 +39,7 @@ export function ProjectCardView({
               <span className={ui.emptyMark}>{S.workshop.noSnapshot}</span>
             </>
           )}
+          <EditorBadge kind={p.editor} size="sm" className="absolute left-2 top-2 shadow-sm" />
         </span>
         <span className={ui.cardTitle}>{p.title}</span>
         <span className={ui.cardMeta}>

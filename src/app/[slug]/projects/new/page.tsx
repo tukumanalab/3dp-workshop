@@ -1,9 +1,11 @@
 import { notFound, redirect } from "next/navigation";
 import { EditorFrame } from "@/components/EditorFrame";
+import { SolidCraftFrame } from "@/components/SolidCraftFrame";
 import { Topbar } from "@/components/Topbar";
 import { canCreateProject, canViewSession } from "@/lib/access";
 import { config } from "@/lib/env";
 import { editorAvailable } from "@/lib/editor";
+import { isEditorKind } from "@/lib/editors";
 import { loadWorkshopPage } from "@/lib/pages";
 import { S } from "@/lib/strings";
 import { ui } from "@/lib/ui";
@@ -15,7 +17,7 @@ export default async function NewProjectPage({
   searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ sessionId?: string }>;
+  searchParams: Promise<{ sessionId?: string; editor?: string }>;
 }) {
   const { slug } = await params;
   const sp = await searchParams;
@@ -25,13 +27,18 @@ export default async function NewProjectPage({
   if (sp.sessionId && (!requested || !canViewSession(workshop, requested, viewer))) notFound();
   const session = requested ?? sessions[0];
   if (!session) notFound();
-  if (!editorAvailable()) {
+  if (sp.editor !== undefined && !isEditorKind(sp.editor)) notFound();
+  const kind = sp.editor ?? "layerling";
+  if (!editorAvailable(kind)) {
     return (
       <main className={ui.shell}>
         <Topbar />
-        <div className={ui.hint}>{S.editor.devHint}</div>
+        <div className={ui.hint}>{kind === "solidcraft" ? S.editor.solidcraftDevHint : S.editor.devHint}</div>
       </main>
     );
+  }
+  if (kind === "solidcraft") {
+    return <SolidCraftFrame slug={slug} sessionId={session.id} title={S.editor.newTitle} editorBase={config.solidcraftBaseUrl} />;
   }
   return <EditorFrame slug={slug} sessionId={session.id} title={S.editor.newTitle} editorBase={config.editorBaseUrl} />;
 }

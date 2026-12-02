@@ -15,11 +15,22 @@ export function makeLyl(name = "テスト", extra = "", overrides: Record<string
   return zipSync({ "project.json": strToU8(JSON.stringify(doc)) });
 }
 
+/** SolidCraft の設計（document.export の text と同じ形の JSON） */
+export function makeScDesign(name = "テスト", extra: Record<string, unknown> = {}): Uint8Array {
+  const doc = { format: "solidcraft/76", name, units: "mm", params: [], features: [], next_id: 1, ...extra };
+  return new TextEncoder().encode(JSON.stringify(doc, null, 2));
+}
+
 export const PNG = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0]);
 
-export function multipart(opts: { project?: Uint8Array | null; thumbnail?: Uint8Array | null }): FormData {
+export function multipart(opts: { project?: Uint8Array | null; thumbnail?: Uint8Array | null; json?: boolean }): FormData {
   const f = new FormData();
-  if (opts.project) f.set("project", new File([opts.project as BlobPart], "p.lyl", { type: "application/vnd.layerling.project+zip" }));
+  if (opts.project) {
+    const file = opts.json
+      ? new File([opts.project as BlobPart], "design.json", { type: "application/json" })
+      : new File([opts.project as BlobPart], "p.lyl", { type: "application/vnd.layerling.project+zip" });
+    f.set("project", file);
+  }
   if (opts.thumbnail) f.set("thumbnail", new File([opts.thumbnail as BlobPart], "t.png", { type: "image/png" }));
   return f;
 }

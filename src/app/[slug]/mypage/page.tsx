@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Plus } from "lucide-react";
 import { Footer, Topbar } from "@/components/Topbar";
+import { NewProjectButtons } from "@/components/NewProjectButtons";
 import { ProjectCardView } from "@/components/ProjectCard";
 import { ApiButton } from "@/components/ApiButton";
 import { canCreateProject, participantIdFor } from "@/lib/access";
@@ -33,10 +33,7 @@ export default async function MyPage({ params }: { params: Promise<{ slug: strin
             </div>
             <div className={ui.controls}>
               {canCreateProject(workshop, viewer) && first ? (
-                <Link className={ui.primary} href={`/${slug}/projects/new?sessionId=${first.id}`}>
-                  <Plus size={16} />
-                  <span>{S.workshop.newProject}</span>
-                </Link>
+                <NewProjectButtons slug={slug} sessionId={first.id} />
               ) : null}
               <Link className={ui.secondary} href={`/${slug}`}>{S.common.back}</Link>
               {pid !== null ? (

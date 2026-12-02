@@ -3,6 +3,7 @@ import { sha256Hex } from "./crypto";
 import { prisma } from "./db";
 import { canViewProject, canViewSession, isAuthor, isWorkshopStaff, type Viewer, type WorkshopForAccess } from "./access";
 import { listStatusLabels, resolveProjectStatuses, type ProjectStatusView } from "./statuses";
+import { type EditorKind, editorKindOf } from "./editors";
 
 export type ProjectCard = {
   id: string;
@@ -19,6 +20,7 @@ export type ProjectCard = {
   thumbnailUrl: string | null;
   updatedAt: Date;
   isRemixOfUid: string | null;
+  editor: EditorKind;
   /** 付いている状態（ラベル順） */
   statuses: ProjectStatusView[];
 };
@@ -67,6 +69,7 @@ export async function listProjectsForViewer(
       thumbnailUrl: p.hasThumbnail ? thumbnailUrl(p.uid, p.headVersionTs) : null,
       updatedAt: p.updatedAt,
       isRemixOfUid: p.isRemixOfUid,
+      editor: editorKindOf(p.editor),
       statuses: resolveProjectStatuses(labels, p.statuses),
     });
   }

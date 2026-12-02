@@ -1,0 +1,119 @@
+name: Deploy SolidCraft
+
+# SolidCraft（tangency-labs/solidcraft, MIT OR Apache-2.0）の公式リリースの web 版を、改変せずに本番の /3dp/solidcraft/ に配信する。
+# ビルドはしない。リリースの solidcraft-web-<版>.zip を SHA256SUMS.txt で検証して展開し、
+# Nginx の gzip_static 用に .gz を添えて、エディタと同じ Webhook（component: solidcraft）で入れ替える。
+# Actions の「Run workflow」から手動で実行する。
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'SolidCraft のリリース（例: 0.53.0）。latest なら最新'
+        type: string
+        default: latest
+
+concurrency:
+  group: deploy-production-solidcraft
+  cancel-in-progress: false
+
+env:
+  ORIGIN: https://tukumana.si.aoyama.ac.jp
+  SOLIDCRAFT_REPO: tangency-labs/solidcraft
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.package.outputs.sha }}
+      tag: ${{ steps.release.outputs.tag }}
+    steps:
+      - name: Resolve release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [ "$VERSION" = "latest" ]; then
+            tag="$(gh release view -R "$SOLIDCRAFT_REPO" --json tagName --jq .tagName)"
+          else
+            if ! [[ "$VERSION" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::version は 0.53.0 の形式で指定してください"; exit 1
+            fi
+            tag="v${VERSION#v}"
+          fi
+          # タグが指すコミット（注釈付きタグなら中のコミットまでたどる）
+          sha="$(gh api "repos/$SOLIDCRAFT_REPO/commits/$tag" --jq .sha)"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "SolidCraft $tag ($sha)"
+
+      - name: Download and verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          zip="solidcraft-web-${TAG#v}.zip"
+          mkdir -p dl
+          gh release download "$TAG" -R "$SOLIDCRAFT_REPO" -p "$zip" -p SHA256SUMS.txt -D dl
+          (cd dl && grep -E "[ *]${zip}\$" SHA256SUMS.txt | sha256sum -c -)
+          mkdir -p extract
+          unzip -q "dl/$zip" -d extract
+          root=extract
+          if [ ! -f "$root/index.html" ]; then
+            root="$(dirname "$(find extract -mindepth 2 -maxdepth 3 -name index.html -print -quit)")"
+          fi
+          test -f "$root/index.html"
+          mkdir -p site
+          cp -R "$root"/. site/
+
+      - name: Package
+        id: package
+        env:
+          SHA: ${{ steps.release.outputs.sha }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          echo "$SHA" > site/BUILD_COMMIT
+          echo "$TAG" > site/SOLIDCRAFT_VERSION
+          # Nginx の gzip_static で返す事前圧縮版（サーバでは圧縮しない）
+          find site -type f \( -name '*.wasm' -o -name '*.js' -o -name '*.css' -o -name '*.json' -o -name '*.html' -o -name '*.svg' -o -name '*.ttf' -o -name '*.otf' \) \
+            -exec gzip -9 -k -n {} \;
+          mkdir -p .deploy
+          tar -czf .deploy/3dp-workshop-solidcraft.tar.gz -C site .
+          (cd .deploy && sha256sum 3dp-workshop-solidcraft.tar.gz > 3dp-workshop-solidcraft.tar.gz.sha256)
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: 3dp-workshop-solidcraft-${{ steps.package.outputs.sha }}
+          path: |
+            .deploy/3dp-workshop-solidcraft.tar.gz
+            .deploy/3dp-workshop-solidcraft.tar.gz.sha256
+          retention-days: 30
+          # すでに圧縮済み
+          compression-level: 0
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger deploy webhook
+        run: |
+          curl -fsS -X POST "$ORIGIN/3dp/api/deploy" \
+            -H "Authorization: Bearer ${{ secrets.DEPLOY_SECRET }}" \
+            -H "Content-Type: application/json" \
+            -d '{"component":"solidcraft","runId":"${{ github.run_id }}","sha":"${{ needs.build.outputs.sha }}"}'
+
+      - name: Wait for the new version
+        run: |
+          for i in $(seq 1 60); do
+            if [ "$(curl -fsS "$ORIGIN/3dp/solidcraft/BUILD_COMMIT?t=$i" 2>/dev/null)" = "${{ needs.build.outputs.sha }}" ]; then
+              echo "deployed: SolidCraft ${{ needs.build.outputs.tag }} (${{ needs.build.outputs.sha }})"; exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::5 分以内に新しい版になりませんでした。サーバーの /opt/3dp-workshop/logs/deploy.log を確認してください"
+          exit 1
