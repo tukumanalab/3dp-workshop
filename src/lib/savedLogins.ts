@@ -1,8 +1,9 @@
 /**
- * 参加者のログイン ID をこのブラウザ（localStorage）に記録する。PIN は保存しない。
- * 教室の共用端末を想定し、ワークショップごとに新しい順で数件まで持つ。
+ * この端末で参加した人をこのブラウザ（localStorage）に記録し、名前のワンタップで入り直せるようにする。
+ * PIN は保存しない。参加コードは掲示されるものなので、PIN の無い人の入り直し用に一緒に持つ。
+ * loginId は内部用のキー（画面には出さない）。教室の共用端末を想定し、ワークショップごとに新しい順で数件まで持つ。
  */
-export type SavedLogin = { loginId: string; displayName: string; hasPin: boolean; savedAt: number };
+export type SavedLogin = { loginId: string; displayName: string; hasPin: boolean; joinCode?: string; savedAt: number };
 
 const KEY = "3dp-workshop.logins";
 const MAX_PER_WORKSHOP = 5;
@@ -34,7 +35,12 @@ export function loadSavedLogins(slug: string): SavedLogin[] {
   if (!Array.isArray(list)) return [];
   return list
     .filter(isSavedLogin)
-    .map((l) => ({ ...l, hasPin: !!l.hasPin, savedAt: Number(l.savedAt) || 0 }))
+    .map((l) => ({
+      ...l,
+      hasPin: !!l.hasPin,
+      joinCode: typeof l.joinCode === "string" && l.joinCode ? l.joinCode : undefined,
+      savedAt: Number(l.savedAt) || 0,
+    }))
     .sort((a, b) => b.savedAt - a.savedAt);
 }
 
@@ -53,4 +59,12 @@ export function forgetLogin(slug: string, loginId: string): SavedLogin[] {
   else delete all[slug];
   writeAll(all);
   return list;
+}
+
+/** マイページで PIN を設定・解除したときに、この端末の記録を合わせる。 */
+export function setSavedLoginHasPin(slug: string, loginId: string, hasPin: boolean) {
+  const all = readAll();
+  const list = loadSavedLogins(slug);
+  if (!list.some((l) => l.loginId === loginId)) return;
+  writeAll({ ...all, [slug]: list.map((l) => (l.loginId === loginId ? { ...l, hasPin } : l)) });
 }

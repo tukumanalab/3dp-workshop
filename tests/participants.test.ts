@@ -12,32 +12,49 @@ import { mkUser, participantCookie, seedWorkshop, userCookie } from "./helpers";
 import { ctx, jsonReq, wsUrl } from "./workshopReq";
 
 describe("participant pre-registration", () => {
-  it("registers valid rows and reports skipped ones with line numbers", async () => {
-    const { workshop, owner } = await seedWorkshop();
+  it("registers valid rows and reports skipped ones (bad or duplicate names) with line numbers", async () => {
+    const { workshop, owner, mkParticipant } = await seedWorkshop();
+    await mkParticipant("いる");
     const slug = workshop.slug;
     const cookie = await userCookie(owner.id);
     const res = await participantsPost(
       jsonReq(wsUrl(slug, "/participants"), "POST", cookie, {
         participants: [
           { displayName: "たろう" },
-          { displayName: "はなこ", loginId: "Hanako", pin: "1234" },
-          { displayName: "", loginId: "x1" },
-          { displayName: "じろう", loginId: "hanako" },
+          { displayName: "はなこ", pin: "1234" },
+          { displayName: "" },
+          { displayName: "ハナコ " },
+          { displayName: "はなこ" },
           { displayName: "さぶろう", pin: "12" },
-          { displayName: "しろう", loginId: "a b" },
+          { displayName: "いる" },
         ],
       }),
       ctx({ slug }),
     );
     expect(res.status).toBe(200);
-    const j = (await res.json()) as { created: { loginId: string; pin: string | null }[]; skipped: { line: number }[] };
-    expect(j.created.map((c) => c.loginId)).toContain("hanako");
-    expect(j.created).toHaveLength(2);
-    expect(j.skipped.map((s) => s.line)).toEqual([3, 4, 5, 6]);
-    // 事前登録した ID と PIN でログインできる
+    const j = (await res.json()) as { created: { displayName: string; pin: string | null }[]; skipped: { line: number }[] };
+    expect(j.created).toEqual([
+      { displayName: "たろう", pin: null },
+      { displayName: "はなこ", pin: "1234" },
+      { displayName: "ハナコ", pin: null },
+    ]);
+    expect(j.skipped.map((s) => s.line)).toEqual([3, 5, 6, 7]);
+    // 事前登録した表示名と PIN でログインできる
     resetRateLimits();
-    const login = await joinPost(jsonReq(wsUrl(slug, "/join"), "POST", undefined, { loginId: "HANAKO", pin: "1234" }), ctx({ slug }));
+    const login = await joinPost(jsonReq(wsUrl(slug, "/join"), "POST", undefined, { displayName: "はなこ", pin: "1234" }), ctx({ slug }));
     expect(login.status).toBe(200);
+  });
+
+  it("rename refuses a name another participant already uses", async () => {
+    const { workshop, owner, mkParticipant } = await seedWorkshop();
+    const a = await mkParticipant("a");
+    await mkParticipant("b");
+    const cookie = await userCookie(owner.id);
+    const c = ctx({ slug: workshop.slug, participantId: String(a.id) });
+    const rename = (displayName: string) => participantPatch(jsonReq(wsUrl(workshop.slug, `/participants/${a.id}`), "PATCH", cookie, { displayName }), c);
+    expect((await rename("B")).status).toBe(409);
+    expect((await rename("A")).status).toBe(200);
+    expect((await rename("c")).status).toBe(200);
   });
 
   it("only staff can register", async () => {
@@ -55,7 +72,7 @@ describe("participant pre-registration", () => {
     expect((await participantPatch(jsonReq(wsUrl(workshop.slug, `/participants/${p.id}`), "PATCH", cookie, { pin: "12a4" }), c)).status).toBe(400);
     expect((await participantPatch(jsonReq(wsUrl(workshop.slug, `/participants/${p.id}`), "PATCH", cookie, { pin: "4321" }), c)).status).toBe(200);
     resetRateLimits();
-    const login = await joinPost(jsonReq(wsUrl(workshop.slug, "/join"), "POST", undefined, { loginId: p.loginId, pin: "4321" }), ctx({ slug: workshop.slug }));
+    const login = await joinPost(jsonReq(wsUrl(workshop.slug, "/join"), "POST", undefined, { displayName: "p", pin: "4321" }), ctx({ slug: workshop.slug }));
     expect(login.status).toBe(200);
   });
 });
@@ -98,10 +115,10 @@ describe("bulk participant delete", () => {
     const rows = await prisma.participant.findMany({ where: { id: { in: [a.id, b.id, keep.id, outsider.id] } } });
     const deleted = Object.fromEntries(rows.map((r) => [r.id, !!r.deletedAt]));
     expect(deleted).toEqual({ [a.id]: true, [b.id]: true, [keep.id]: false, [outsider.id]: false });
-    // 削除された参加者はログインできない
+    // 削除された参加者の名前で入ると、別の新しい参加者になる
     resetRateLimits();
-    const login = await joinPost(jsonReq(wsUrl(slug, "/join"), "POST", undefined, { loginId: a.loginId }), ctx({ slug }));
-    expect(login.status).toBe(401);
+    const login = await joinPost(jsonReq(wsUrl(slug, "/join"), "POST", undefined, { joinCode: workshop.joinCode, displayName: "a" }), ctx({ slug }));
+    expect(((await login.json()) as { created: boolean }).created).toBe(true);
   });
 
   it("rejects non-staff and malformed bodies", async () => {
@@ -131,7 +148,7 @@ describe("participant last access", () => {
     expect((await prisma.participant.findFirst({ where: { workshopId: workshop.id, loginId } }))?.lastAccessAt).not.toBeNull();
     const p = await mkParticipant("pre");
     expect(p.lastAccessAt).toBeNull();
-    await joinPost(jsonReq(wsUrl(slug, "/join"), "POST", undefined, { loginId: p.loginId }), ctx({ slug }));
+    await joinPost(jsonReq(wsUrl(slug, "/join"), "POST", undefined, { joinCode: workshop.joinCode, displayName: "pre" }), ctx({ slug }));
     expect((await prisma.participant.findUnique({ where: { id: p.id } }))?.lastAccessAt).not.toBeNull();
   });
 

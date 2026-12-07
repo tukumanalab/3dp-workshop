@@ -54,7 +54,11 @@ export default async function PrintPage({
     // ids があれば、その順（管理画面の一覧の並び）で印刷する
     if (ids.length) participants.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
     const cards = await Promise.all(
-      participants.map(async (p) => ({ ...p, svg: await qrSvg(`${base}?id=${encodeURIComponent(p.loginId)}`) })),
+      participants.map(async (p) => {
+        // 参加コードと表示名を入れた参加画面を開く（PIN がある人は画面で PIN を入れる）
+        const q = new URLSearchParams({ ...(workshop.joinCode ? { code: workshop.joinCode } : {}), name: p.displayName });
+        return { ...p, svg: await qrSvg(`${base}?${q.toString()}`) };
+      }),
     );
     return (
       <main className="min-h-dvh bg-white p-4 text-black print:p-0">
@@ -70,9 +74,8 @@ export default async function PrintPage({
                   <span className="truncate text-xs">
                     {site.effectiveName} / {workshop.title}
                   </span>
-                  <span className="truncate text-lg font-bold">{c.displayName}</span>
-                  <span className="text-xs">{S.join.loginId}</span>
-                  <span className="font-mono text-xl font-extrabold tracking-wider">{c.loginId}</span>
+                  <span className="text-xs">{S.join.displayName}</span>
+                  <span className="truncate text-xl font-extrabold">{c.displayName}</span>
                   <span className="break-all font-mono text-[10px]">{base}</span>
                 </div>
               </div>

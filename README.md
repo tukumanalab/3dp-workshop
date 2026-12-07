@@ -4,7 +4,7 @@ Layerling（3D CAD）のデザイン（`.lyl`）と SolidCraft（パラメトリ
 xcratch-workshop の Layerling 版で、Next.js 15 (App Router) + Prisma (SQLite) で構成されています。
 
 - 開催者: Google OAuth でログインし、ワークショップ・セッション・参加コードを管理
-- 参加者: 参加コード + 表示名で参加（ログイン ID はサーバが発行、PIN は任意）。参加コードなしにして、参加 URL だけで参加させることもできる
+- 参加者: 参加コード + 表示名で参加。表示名はワークショップ内で一意で、同じ名前を入れると同じ人として入り直せる。PIN（4 桁）は参加後にマイページで本人が設定・解除できる。参加コードなしにして、参加 URL だけで参加させることもできる
 - 作品: エディタ（iframe 埋め込み）から保存 API 経由でサーバに保存。ギャラリーで共有・ダウンロード・リミックス。「新しく作る」で作品ごとにエディタ（Layerling / SolidCraft）を選ぶ
 - ライセンス: MIT（`LICENSE` 参照）。Layerling のコード・CSS・ロゴは含みません。エディタとは HTTP API / postMessage / iframe のみで連携する別プログラムです。
   SolidCraft（[tangency-labs/solidcraft](https://github.com/tangency-labs/solidcraft)、MIT OR Apache-2.0）は公式リリースの web 版を改変せずに配信するだけで、コードはこのリポジトリに含みません。名前は文字の「SolidCraft」だけを使い、ロゴ・アイコンは使いません。
@@ -251,7 +251,7 @@ sudo -u webapps -H /opt/3dp-workshop/deploy/server-deploy.sh solidcraft <commit-
 |---|---|
 | 基本設定 `settings` | 参加コードの表示・再発行・任意のコードへの変更（英数字とハイフンで 4〜20 文字）・参加コードなし（参加 URL を知っていれば誰でも参加できる）への切り替え、参加案内（QR）の印刷、タイトル・説明・公開範囲・受付の開閉、ワークショップ全体の資料の編集、ワークショップの削除（主催者のみ） |
 | 運営メンバー `staff` | 一覧。運営メンバーは共同運営者の検索・追加。主催者はさらに共同運営者の削除と、共同運営者への主催者の委譲（元の主催者は共同運営者として残る） |
-| 参加者 `participants` | 事前登録（1 人ずつ／「表示名,ログイン ID,PIN」形式でまとめて）、PIN の指定・再発行・解除、改名、削除（論理削除。最終アクセス日で絞り込んで選択した人をまとめて削除もできる）、ID カード（QR 付き）の印刷 |
+| 参加者 `participants` | 事前登録（1 人ずつ／「表示名,PIN」形式でまとめて。同名はスキップ）、PIN の指定・再発行・解除、改名（同名不可）、削除（論理削除。最終アクセス日で絞り込んで選択した人をまとめて削除もできる）、参加カード（表示名と QR）の印刷 |
 | セッション `sessions` | 追加・編集（名前・公開範囲・作品の既定共有、そのセッションの資料）・並べ替え・削除 |
 | 作品 `projects` | 未共有を含む全作品の一覧、共有の切替、教材指定、削除 |
 
@@ -261,11 +261,17 @@ sudo -u webapps -H /opt/3dp-workshop/deploy/server-deploy.sh solidcraft <commit-
 - 資料: ファイル（`MAX_MATERIAL_BYTES` まで）とリンク。ワークショップ全体の資料は基本設定タブ、セッションの資料はセッションの「編集」で追加・削除し、見られる人（誰でも／参加者／運営のみ）を変更します。
 - 教材: 運営メンバーが作品を「教材」に指定すると、ギャラリーの先頭に「教材」として分けて表示されます（共有の有無とは独立。参加者は指定できません）。
 - 資料の可視性（`canViewMaterial`）: 運営メンバーは常に可。それ以外はワークショップ（セッション付きならそのセッション）を見られることが前提で、`EVERYONE` は誰でも、`PARTICIPANT` は参加者とサイト管理者、`STAFF` は運営メンバーのみ。ファイルは常に `Content-Disposition: attachment` で配信します。
-- 参加者のログイン URL `/<slug>/join?id=<loginId>`（ID カードの QR）は、ログイン ID を入力済みのログインフォームを先に表示します。
+- 参加・再ログイン（`POST /join {displayName, joinCode?, pin?}`）: 表示名は NFKC・大文字小文字・空白の違いを無視して照合し、削除されていない参加者の中で一意です（DB の `loginId` は内部用で画面には出しません）。
+  - 新しい名前 → 参加コード（設定があれば）と受付中が必要。参加者を作る。
+  - 既存の名前で PIN あり → PIN が合えば入れる（参加コード不要）。無い・違うときは 401 `{needPin: true}`。
+  - 既存の名前で PIN なし → 参加コードが必要（受付終了後も入れる）。
+  - 古いデータで同名が複数いる名前は 409（管理画面で改名して解消）。
+- 本人の PIN: `PATCH /me {pin, currentPin?}` で設定・変更、`{clearPin: true, currentPin}` で解除。PIN 設定済みなら `currentPin` が必要。
+- 参加カードの QR は `/<slug>/join?code=<参加コード>&name=<表示名>`。以前の ID カードの `?id=<loginId>` も、その人の表示名を入れた参加画面を開きます。
 
 主な API（すべて `/3dp/api/workshops/<slug>` 配下）:
 - `GET/POST /staff`、`DELETE /staff/<userId>`、`GET /staff/candidates?q=`、`POST /owner {userId}`
-- `POST /participants {participants:[{displayName, loginId?, pin?}]}` → `{created, skipped:[{line, reason}]}`、`PATCH /participants/<id> {pin}`、`DELETE /participants {ids:[...]}` → `{deleted}`（まとめて論理削除）
+- `POST /participants {participants:[{displayName, pin?}]}` → `{created, skipped:[{line, reason}]}`、`PATCH /participants/<id> {pin | resetPin | clearPin | displayName}`、`DELETE /participants {ids:[...]}` → `{deleted}`（まとめて論理削除）
 - `PATCH /sessions/reorder {ids}`
 - `GET/POST /materials`（POST は multipart `file,title,sessionId?,audience?` か JSON `{title,url,sessionId?,audience?}`）、`PATCH/DELETE /materials/<id>`、`GET /materials/<id>/file`
 - 作品の教材指定は `PATCH /api/projects/<id> {isTeachingMaterial}`（運営メンバーのみ）

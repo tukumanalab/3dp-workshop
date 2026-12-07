@@ -69,7 +69,9 @@ describe("no join code", () => {
     expect(res.status).toBe(200);
     expect(((await res.json()) as { workshop: { joinCode: string | null } }).workshop.joinCode).toBeNull();
 
-    const joinReq = (body: Record<string, unknown>) => jsonReq(wsUrl(slug, "/join"), "POST", undefined, { displayName: "x", ...body });
+    // 同じ表示名は同じ人として入り直せるので、新しい参加を試すたびに別の名前にする
+    let n = 0;
+    const joinReq = (body: Record<string, unknown>) => jsonReq(wsUrl(slug, "/join"), "POST", undefined, { displayName: `x${(n += 1)}`, ...body });
     expect((await join(joinReq({}), ctx({ slug }))).status).toBe(200);
     expect((await join(joinReq({ joinCode: "ANYTHING" }), ctx({ slug }))).status).toBe(200);
 
