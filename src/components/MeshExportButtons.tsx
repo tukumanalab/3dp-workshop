@@ -90,14 +90,15 @@ export function MeshExportButtons(props: {
     }
   }
 
+  // エディタのヘッダーでは、スマホ幅だと作品名が入らなくなるので隠す（スマホでは作品ページのボタンから書き出す）
   const cls = props.compact
-    ? "inline-flex min-h-8 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-line bg-surface px-2.5 text-xs font-bold text-ink hover:bg-sunken disabled:cursor-not-allowed disabled:opacity-50"
+    ? "hidden min-h-8 shrink-0 sm:inline-flex cursor-pointer items-center gap-1 rounded-full border border-line bg-surface px-2.5 text-xs font-bold text-ink hover:bg-sunken disabled:cursor-not-allowed disabled:opacity-50"
     : ui.secondary;
   return (
     <>
       {MESH_FORMATS.map((f) => (
         <button key={f} type="button" className={cls} onClick={() => void run(f)} disabled={busy !== null} title={S.mesh.hint}>
-          <Download size={props.compact ? 14 : 16} aria-hidden="true" className={props.compact ? "hidden sm:inline" : undefined} />
+          <Download size={props.compact ? 14 : 16} aria-hidden="true" />
           <span>{busy === f ? S.mesh.busy : props.compact ? S.mesh.short[f] : S.mesh.label[f]}</span>
         </button>
       ))}

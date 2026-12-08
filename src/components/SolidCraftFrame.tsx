@@ -1,5 +1,6 @@
 "use client";
 
+import { Redo2, Undo2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { S } from "@/lib/strings";
 import { ui } from "@/lib/ui";
@@ -14,12 +15,18 @@ const AUTOSAVE_MS = 60_000;
 const THUMB_WIDTH = 480;
 /** サムネイルで避ける SolidCraft の UI（CSS px）: 上のリボン、下のタイムライン、左右のパネル */
 const THUMB_MARGIN = { top: 100, bottom: 40, side: 240 };
+/** ヘッダーの元に戻す / やり直すボタン（アイコンだけ） */
+const HISTORY_BUTTON =
+  "inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-line bg-surface text-ink hover:bg-sunken";
 
 /**
  * SolidCraft の browser command API（同一オリジンの iframe の window.solidcraft）。
  * 使うのは document.export / document.import / document.saved の 3 つ（SolidCraft docs/browser-api.md）。
  */
-type ScApi = { request(method: string, params?: Record<string, unknown>): Promise<unknown> };
+type ScApi = {
+  request(method: string, params?: Record<string, unknown>): Promise<unknown>;
+  execute(command: string, params?: Record<string, unknown>): Promise<unknown>;
+};
 type ScExport = { name: string; revision: number; dirty: boolean; format: string; text: string };
 
 /**
@@ -203,6 +210,16 @@ export function SolidCraftFrame(props: {
     return ((await api.request("document.export")) as ScExport).text;
   }, []);
 
+  /**
+   * 元に戻す / やり直す。埋め込み編集モードの SolidCraft には、このボタンが無い（キーボードの Ctrl+Z だけ）。
+   * 取り消すものが無いときは SolidCraft がエラーを返すが、何もしないのと同じなので無視する。
+   */
+  const runHistory = useCallback(async (command: "edit.undo" | "edit.redo") => {
+    await apiRef.current?.execute(command, {}).catch(() => undefined);
+    // 続けてキーボードで操作できるよう、フォーカスを SolidCraft に戻す
+    iframeRef.current?.focus();
+  }, []);
+
   // 自動保存（変更があるときだけ保存される）
   useEffect(() => {
     if (props.readonly || !loaded) return;
@@ -221,7 +238,19 @@ export function SolidCraftFrame(props: {
       error={error}
       back={props.back}
       requestSave={requestSave}
-      actions={loaded ? <MeshExportButtons editorBase={props.editorBase} name={title} getDesign={getDesign} compact /> : null}
+      actions={
+        loaded ? (
+          <>
+            <button type="button" className={HISTORY_BUTTON} onClick={() => void runHistory("edit.undo")} title={S.editor.undo} aria-label={S.editor.undo}>
+              <Undo2 size={16} aria-hidden="true" />
+            </button>
+            <button type="button" className={HISTORY_BUTTON} onClick={() => void runHistory("edit.redo")} title={S.editor.redo} aria-label={S.editor.redo}>
+              <Redo2 size={16} aria-hidden="true" />
+            </button>
+            <MeshExportButtons editorBase={props.editorBase} name={title} getDesign={getDesign} compact />
+          </>
+        ) : null
+      }
     >
       <div className="relative min-h-0 flex-1">
         <iframe
