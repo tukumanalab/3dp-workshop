@@ -21,11 +21,11 @@ export async function GET(req: Request, { params }: Ctx) {
     include: { _count: { select: { projects: true } } },
   });
   return NextResponse.json({
-    participants: list.map((p) => ({ id: p.id, loginId: p.loginId, displayName: p.displayName, hasPin: !!p.pinHash, projectCount: p._count.projects, createdAt: p.createdAt, lastAccessAt: p.lastAccessAt })),
+    participants: list.map((p) => ({ id: p.id, displayName: p.displayName, hasPin: !!p.pinHash, projectCount: p._count.projects, createdAt: p.createdAt, lastAccessAt: p.lastAccessAt })),
   });
 }
 
-/** POST { participants: [{ displayName, loginId?, pin? }] } → staff による事前登録（個別・一括） */
+/** POST { participants: [{ displayName, pin? }] } → staff による事前登録（個別・一括） */
 export async function POST(req: Request, { params }: Ctx) {
   const { slug } = await params;
   const viewer = await viewerFromRequest(req);

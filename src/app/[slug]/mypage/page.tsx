@@ -4,6 +4,7 @@ import { Footer, Topbar } from "@/components/Topbar";
 import { NewProjectButtons } from "@/components/NewProjectButtons";
 import { ProjectCardView } from "@/components/ProjectCard";
 import { ApiButton } from "@/components/ApiButton";
+import { PinSettings } from "@/components/PinSettings";
 import { canCreateProject, participantIdFor } from "@/lib/access";
 import { prisma } from "@/lib/db";
 import { listProjectsForViewer } from "@/lib/gallery";
@@ -29,7 +30,7 @@ export default async function MyPage({ params }: { params: Promise<{ slug: strin
           <div className={ui.pageHeader}>
             <div>
               <h1 className={ui.h1}>{S.workshop.mypage}</h1>
-              {me ? <span className={ui.subtitle}>{me.displayName} · {S.join.loginId}: {me.loginId}</span> : null}
+              {me ? <span className={ui.subtitle}>{me.displayName}</span> : null}
             </div>
             <div className={ui.controls}>
               {canCreateProject(workshop, viewer) && first ? (
@@ -43,6 +44,11 @@ export default async function MyPage({ params }: { params: Promise<{ slug: strin
               ) : null}
             </div>
           </div>
+          {me ? (
+            <div className="mb-6">
+              <PinSettings slug={slug} loginId={me.loginId} hasPin={!!me.pinHash} />
+            </div>
+          ) : null}
           {projects.length === 0 ? (
             <p className={ui.muted}>{S.workshop.noProjects}</p>
           ) : (

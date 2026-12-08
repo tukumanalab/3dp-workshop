@@ -83,7 +83,6 @@ export default async function AdminPage({
         slug={slug}
         participants={participants.map((p) => ({
           id: p.id,
-          loginId: p.loginId,
           displayName: p.displayName,
           hasPin: !!p.pinHash,
           projectCount: p._count.projects,

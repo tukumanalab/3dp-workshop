@@ -10,9 +10,9 @@ import { S } from "@/lib/strings";
 import { ui } from "@/lib/ui";
 import { workshopApi, wsCall } from "./api";
 
-type Row = { id: number; loginId: string; displayName: string; hasPin: boolean; projectCount: number; createdAt: string; lastAccessAt: string | null };
+type Row = { id: number; displayName: string; hasPin: boolean; projectCount: number; createdAt: string; lastAccessAt: string | null };
 type Sort = "newest" | "name" | "oldestAccess";
-type BulkResult = { created: { loginId: string; displayName: string; pin: string | null }[]; skipped: { line: number; reason: string }[] };
+type BulkResult = { created: { displayName: string; pin: string | null }[]; skipped: { line: number; reason: string }[] };
 
 const T = S.admin.participantsTab;
 const TZ = "Asia/Tokyo";
@@ -21,14 +21,14 @@ function formatAccess(iso: string | null) {
   return iso ? new Date(iso).toLocaleString("ja-JP", { timeZone: TZ, dateStyle: "short", timeStyle: "short" }) : T.neverAccessed;
 }
 
-/** 「表示名」または「表示名,ログイン ID,PIN」の行を解析する（タブ区切りも可）。 */
+/** 「表示名」または「表示名,PIN」の行を解析する（タブ区切りも可）。 */
 function parseBulk(text: string) {
   return text
     .split(/\r?\n/)
     .filter((l) => l.trim())
     .map((l) => {
-      const [displayName = "", loginId = "", pin = ""] = l.split(/[,\t]/).map((c) => c.trim());
-      return { displayName, loginId: loginId || undefined, pin: pin || undefined };
+      const [displayName = "", pin = ""] = l.split(/[,\t]/).map((c) => c.trim());
+      return { displayName, pin: pin || undefined };
     });
 }
 
@@ -36,7 +36,6 @@ export function ParticipantsTab(props: { slug: string; participants: Row[] }) {
   const router = useRouter();
   const api = workshopApi(props.slug);
   const [displayName, setDisplayName] = useState("");
-  const [loginId, setLoginId] = useState("");
   const [pin, setPin] = useState("");
   const [bulk, setBulk] = useState("");
   const [result, setResult] = useState<BulkResult | null>(null);
@@ -50,7 +49,7 @@ export function ParticipantsTab(props: { slug: string; participants: Row[] }) {
   // id は autoincrement なので、id の降順が登録の新しい順になる
   const sorted = [...props.participants].sort((a, b) =>
     sort === "name"
-      ? a.displayName.localeCompare(b.displayName, "ja") || a.loginId.localeCompare(b.loginId)
+      ? a.displayName.localeCompare(b.displayName, "ja") || a.id - b.id
       : sort === "oldestAccess"
         ? lastActiveAt(a).getTime() - lastActiveAt(b).getTime() || a.id - b.id
         : b.id - a.id,
@@ -63,7 +62,7 @@ export function ParticipantsTab(props: { slug: string; participants: Row[] }) {
   const filtered = !Number.isNaN(cutoff) || !!q;
   const shown = sorted.filter(
     (p) =>
-      (!q || p.displayName.toLowerCase().includes(q) || p.loginId.toLowerCase().includes(q)) &&
+      (!q || p.displayName.toLowerCase().includes(q)) &&
       (Number.isNaN(cutoff) || lastActiveAt(p).getTime() < cutoff),
   );
   const shownSelected = shown.filter((p) => selected.has(p.id)).length;
@@ -90,7 +89,7 @@ export function ParticipantsTab(props: { slug: string; participants: Row[] }) {
     });
   }
 
-  async function register(rows: { displayName: string; loginId?: string; pin?: string }[]) {
+  async function register(rows: { displayName: string; pin?: string }[]) {
     setError("");
     setResult(null);
     const r = await wsCall<BulkResult>(`${api}/participants`, "POST", { participants: rows });
@@ -131,12 +130,11 @@ export function ParticipantsTab(props: { slug: string; participants: Row[] }) {
       <section className={`${ui.card} ${ui.stack}`}>
         <h2>{T.add}</h2>
         <form
-          className="grid gap-3 sm:grid-cols-[2fr_2fr_1fr_auto] sm:items-end"
+          className="grid gap-3 sm:grid-cols-[3fr_1fr_auto] sm:items-end"
           onSubmit={async (e) => {
             e.preventDefault();
-            if (await register([{ displayName, loginId: loginId || undefined, pin: pin || undefined }])) {
+            if (await register([{ displayName, pin: pin || undefined }])) {
               setDisplayName("");
-              setLoginId("");
               setPin("");
             }
           }}
@@ -144,10 +142,6 @@ export function ParticipantsTab(props: { slug: string; participants: Row[] }) {
           <label className={ui.field}>
             {T.displayName}
             <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} required maxLength={40} />
-          </label>
-          <label className={ui.field}>
-            {T.loginId}
-            <input value={loginId} onChange={(e) => setLoginId(e.target.value)} maxLength={32} pattern="[A-Za-z0-9_\-]{2,32}" autoCapitalize="none" />
           </label>
           <label className={ui.field}>
             {T.pin}
@@ -169,7 +163,7 @@ export function ParticipantsTab(props: { slug: string; participants: Row[] }) {
           >
             <label className={ui.field}>
               <small>{T.bulkHelp}</small>
-              <textarea value={bulk} onChange={(e) => setBulk(e.target.value)} rows={6} placeholder={"たろう\nはなこ,hanako,1234"} />
+              <textarea value={bulk} onChange={(e) => setBulk(e.target.value)} rows={6} placeholder={"たろう\nはなこ,1234"} />
             </label>
             <div>
               <button className={ui.secondary} type="submit">
@@ -186,8 +180,8 @@ export function ParticipantsTab(props: { slug: string; participants: Row[] }) {
             {result.created.length > 0 ? (
               <ul className="grid gap-0.5">
                 {result.created.map((c) => (
-                  <li key={c.loginId}>
-                    {c.displayName} — <code>{c.loginId}</code>
+                  <li key={c.displayName}>
+                    {c.displayName}
                     {c.pin ? ` / PIN ${c.pin}` : ""}
                   </li>
                 ))}
@@ -271,7 +265,7 @@ export function ParticipantsTab(props: { slug: string; participants: Row[] }) {
                       onChange={(e) => setShown(e.target.checked)}
                     />
                   </th>
-                  <th colSpan={6} className="border-b border-line px-2 py-2 text-left text-sm font-normal">
+                  <th colSpan={5} className="border-b border-line px-2 py-2 text-left text-sm font-normal">
                     {filtered ? T.selectShown : T.selectAll}
                   </th>
                 </tr>
@@ -284,9 +278,6 @@ export function ParticipantsTab(props: { slug: string; participants: Row[] }) {
                     <input type="checkbox" aria-label={T.selectOne(p.displayName)} checked={selected.has(p.id)} onChange={(e) => toggle(p.id, e.target.checked)} />
                   </td>
                   <td>{p.displayName}</td>
-                  <td>
-                    <code>{p.loginId}</code>
-                  </td>
                   <td>{p.hasPin ? T.hasPin : ""}</td>
                   <td>
                     {S.workshop.projects} {p.projectCount}

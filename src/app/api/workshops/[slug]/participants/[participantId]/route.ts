@@ -4,7 +4,7 @@ import { loadWorkshopBySlug } from "@/lib/context";
 import { prisma } from "@/lib/db";
 import { hashSecret, newPin } from "@/lib/crypto";
 import { forbidden, jsonError, notFound, readJson } from "@/lib/http";
-import { DISPLAY_NAME_MAX, PIN_RE } from "@/lib/participants";
+import { cleanDisplayName, DISPLAY_NAME_MAX, findParticipantsByName, PIN_RE } from "@/lib/participants";
 import { viewerFromRequest } from "@/lib/viewer";
 
 export const dynamic = "force-dynamic";
@@ -39,8 +39,10 @@ export async function PATCH(req: Request, ctx: Ctx) {
     data.pinHash = null;
   }
   if (typeof body.displayName === "string") {
-    const n = body.displayName.trim();
-    if (!n || n.length > DISPLAY_NAME_MAX) return jsonError("表示名が不正です", 400);
+    const n = cleanDisplayName(body.displayName);
+    if (!n) return jsonError(`表示名は 1〜${DISPLAY_NAME_MAX} 文字です`, 400);
+    // 表示名は本人の識別に使うので、ワークショップ内で一意にする
+    if ((await findParticipantsByName(r.p.workshopId, n, r.p.id)).length) return jsonError(`表示名「${n}」は使われています`, 409);
     data.displayName = n;
   }
   await prisma.participant.update({ where: { id: r.p.id }, data });
