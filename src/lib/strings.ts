@@ -181,6 +181,8 @@ export const S = {
     printCard: "カードを印刷",
   },
   editor: {
+    undo: "元に戻す（Ctrl+Z / ⌘Z）",
+    redo: "やり直す（Ctrl+Shift+Z / ⌘⇧Z）",
     back: "戻る",
     saving: "保存中…",
     saveFailed: "保存に失敗しました。もう一度お試しください。",
