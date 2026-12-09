@@ -125,7 +125,7 @@ postMessage（同一オリジン検証付き）:
 - editor → 親 `{type:'3dp-workshop:project-id-updated', projectId}`
 - editor → 親 `{type:'3dp-workshop:project-renamed', title}`（エディタで作品名を変えたとき。親はヘッダーの表示を更新）
 - 親 → editor `{type:'3dp-workshop:save-request', requestId}` / editor → 親 `save-ack`（5 秒）、`save-result {ok, saved}`（30 秒）
-- 親はタブ非表示時と「戻る」ボタン、ブラウザの戻るで保存を依頼。ブラウザの戻るは、エディタを開いたときに積む同じ URL の履歴エントリで受け止め、保存してからもう一度戻る（保存に失敗したらエントリを積み直してエディタにとどまる）
+- 親はタブ非表示時と「戻る」ボタン、ブラウザの戻る、60 秒ごとの自動保存で保存を依頼（エディタは前回の保存から変更があるときだけ保存する。開いた直後の状態は保存済みとみなすので、新規で何も触らなければ作品は作られない）。ブラウザの戻るは、エディタを開いたときに積む同じ URL の履歴エントリで受け止め、保存してからもう一度戻る（保存に失敗したらエントリを積み直してエディタにとどまる）
 - タイトルの同期: エディタで名前を変えると保存対象になり、PUT で届いた名前が最新版の名前と違えばタイトルを追従させる。サイトで変えたタイトルは iframe URL の `title` でエディタに渡る
 
 ### SolidCraft（親ページが保存する）
@@ -136,7 +136,7 @@ SolidCraft はエディタ側を改造せずに連携する。`{SOLIDCRAFT_BASE_
 
 - 開く: `GET /api/store/projects/[id]`（`application/json`）→ `document.import {text, name: サイトのタイトル}`。新規は空の設計に名前を付ける
 - 保存: `document.export` → `{name, revision, dirty, text}`。`dirty` のときだけ、新規・リミックスは `POST ...?editor=solidcraft&sessionId=`（または `originalId=`）、既存は `PUT`。multipart の `project` は `text`（設計 JSON）、`thumbnail` はキャンバスから切り出した PNG。成功したら `document.saved {revision}`
-- 保存の契機: Layerling と同じ（「戻る」、ブラウザの戻る、タブ非表示）に加えて、60 秒ごとの自動保存
+- 保存の契機: Layerling と同じ（「戻る」、ブラウザの戻る、タブ非表示、60 秒ごとの自動保存。間隔は `EditorShell` の `AUTOSAVE_MS`）
 - 検証（`src/lib/solidcraft.ts`）: UTF-8 の JSON オブジェクトで `format` が `solidcraft/<数字>`、16 MiB 以下（`document.import` の上限）。作品名は `name`。形状の中身は見ない
 - 閲覧専用: SolidCraft の画面では編集できてしまうので、保存しないだけ（ヘッダーに「閲覧専用」と表示）
 - ダウンロード: `/api/projects/[id]/download.json`（Layerling の作品は `download.lyl`。合わないほうは 404）

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { EditorShell, type SaveOutcome, replaceEditorUrl } from "./EditorShell";
+import { AUTOSAVE_MS, EditorShell, type SaveOutcome, replaceEditorUrl } from "./EditorShell";
 
 const BASE = "/3dp";
 const MSG = {
@@ -85,6 +85,13 @@ export function EditorFrame(props: {
     savingRef.current = p;
     return p;
   }, [props.readonly]);
+
+  // 自動保存（エディタは前回の保存から変更があるときだけ保存する。開いた直後の状態は保存済みとみなす）
+  useEffect(() => {
+    if (props.readonly) return;
+    const t = setInterval(() => void requestSave(), AUTOSAVE_MS);
+    return () => clearInterval(t);
+  }, [props.readonly, requestSave]);
 
   // editor -> parent: 新規保存で作品 ID が決まったら URL を差し替える（iframe は再読込しない）
   useEffect(() => {

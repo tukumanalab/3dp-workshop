@@ -4,13 +4,12 @@ import { Redo2, Undo2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { S } from "@/lib/strings";
 import { ui } from "@/lib/ui";
-import { EditorShell, type SaveOutcome, replaceEditorUrl } from "./EditorShell";
+import { AUTOSAVE_MS, EditorShell, type SaveOutcome, replaceEditorUrl } from "./EditorShell";
 import { MeshExportButtons } from "./MeshExportButtons";
 
 const BASE = "/3dp";
 /** wasm（約 190 MB、圧縮後でも数十 MB）の初回読み込みを待つ上限 */
 const LOAD_TIMEOUT_MS = 5 * 60_000;
-const AUTOSAVE_MS = 60_000;
 /** サムネイルの幅（px） */
 const THUMB_WIDTH = 480;
 /** サムネイルで避ける SolidCraft の UI（CSS px）: 上のリボン、下のタイムライン、左右のパネル */
