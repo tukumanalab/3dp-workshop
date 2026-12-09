@@ -11,6 +11,9 @@ import { EditorBadge } from "./EditorBadge";
 const BASE = "/3dp";
 
 export type SaveOutcome = { ok: boolean; saved: boolean };
+
+/** 自動保存の間隔（Layerling / SolidCraft 共通）。保存されるのは変更があるときだけ */
+export const AUTOSAVE_MS = 60_000;
 /** ブラウザの戻るを受け止めるために積む履歴エントリの印 */
 const TRAP_KEY = "__3dpEditorTrap";
 
