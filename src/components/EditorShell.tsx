@@ -19,9 +19,53 @@ const TRAP_KEY = "__3dpEditorTrap";
 
 export const editorPath = (slug: string, projectId: string) => `${BASE}/${slug}/projects/${projectId}/editor`;
 
-/** 新規保存で作品 ID が決まったとき、URL を作品のエディタに差し替える（ページは再読込しない）。 */
+/**
+ * 新規保存で作品 ID が決まったとき、URL を作品のエディタに差し替える（ページは再読込しない）。
+ * state は今のもの（Next の __NA 付き）を渡すので、Next はこの変更を知らず、App Router の URL は `/new` のまま。
+ * これはわざと: Next に知らせると、後の refresh で作品のエディタのページに描き直され（iframe も読み直し）、
+ * そのとき下の履歴エントリは `/new` のままなので、ブラウザの戻るでルートが変わってエディタが保存前に消える。
+ * 代わりに、refresh で Next が URL を `/new` に戻そうとするのを guardTrapEntry が防ぐ。
+ */
 export function replaceEditorUrl(slug: string, projectId: string) {
   window.history.replaceState(window.history.state, "", editorPath(slug, projectId));
+}
+
+/** いま開いているエディタの番兵（無ければ null） */
+let activeTrap: { openedHref: string; editorUrl: () => string | undefined } | null = null;
+let trapGuardInstalled = false;
+
+/**
+ * Next は refresh（dev のホットリロードなど）のとき、今の履歴エントリを自分の state と自分の URL で書き直す。
+ * そのままだと番兵の印が消え、新規作品なら URL も `/new` に戻る（作品 ID が決まったあとでも）。
+ * そこで、エディタを開いている間は、Next が番兵のエントリを書き直すときに、印と作品のエディタの URL を引き継ぐ。
+ * 対象は「今と同じ URL」か「エディタを開いたときの URL（`/new`）」への書き直しだけで、ほかの遷移には触らない。
+ */
+function guardTrapEntry(editorUrl: () => string | undefined): () => void {
+  if (!trapGuardInstalled) {
+    trapGuardInstalled = true;
+    const replace = window.history.replaceState.bind(window.history);
+    window.history.replaceState = function replaceState(data: unknown, unused: string, url?: string | URL | null) {
+      const next = data as Record<string, unknown> | null;
+      const trap = activeTrap;
+      if (trap && next?.__NA && !next[TRAP_KEY] && window.history.state?.[TRAP_KEY]) {
+        const here = window.location.href;
+        const target = url == null ? here : new URL(url, here).href;
+        const editor = trap.editorUrl();
+        if (target === here) {
+          data = { ...next, [TRAP_KEY]: true };
+        } else if (editor && target === trap.openedHref && here === new URL(editor, here).href) {
+          data = { ...next, [TRAP_KEY]: true };
+          url = editor;
+        }
+      }
+      return replace(data, unused, url);
+    };
+  }
+  const trap = { openedHref: window.location.href, editorUrl };
+  activeTrap = trap;
+  return () => {
+    if (activeTrap === trap) activeTrap = null;
+  };
 }
 
 /**
@@ -83,6 +127,7 @@ export function EditorShell(props: {
     const editorUrl = () => (projectIdRef.current ? editorPath(props.slug, projectIdRef.current) : undefined);
     const pushTrap = (url?: string) => window.history.pushState({ ...window.history.state, [TRAP_KEY]: true }, "", url);
     if (!window.history.state?.[TRAP_KEY]) pushTrap();
+    const unguard = guardTrapEntry(editorUrl);
     let leaving = false;
     let disposed = false;
     const onPopState = () => {
@@ -111,6 +156,7 @@ export function EditorShell(props: {
     window.addEventListener("popstate", onPopState);
     return () => {
       disposed = true;
+      unguard();
       window.removeEventListener("popstate", onPopState);
     };
   }, [ready, props.readonly, props.slug, projectIdRef, router]);
